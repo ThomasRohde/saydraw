@@ -2,7 +2,7 @@
 // makes sure that all texts and arrows stay clear.
 import { near } from './language/check.ts';
 import { BOX_ROLES, type BoxRole } from './scene.ts';
-import { boxLook, checkStyle, contrast, extend, lineLook, solid, type BoxLook, type Style, type StyleChange } from './style.ts';
+import { boxLook, checkStyle, clear, contrast, extend, lineLook, mix, solid, type BoxLook, type Style, type StyleChange } from './style.ts';
 import { STYLES } from './styles/index.ts';
 
 /** The words of each choice. The help and the site use this list too. */
@@ -44,8 +44,6 @@ export function readTaste(text: string): Taste {
 
 // ---------------------------------------------------------------- colours
 const parse = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), write = (c: number[]) => '#' + c.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');
-/** `part` of `b` in `a`. */
-const mix = (a: string, b: string, part: number) => { const x = parse(a), y = parse(b); return write(x.map((v, i) => v + (y[i] - v) * part)); };
 type Hsl = [hue: number, saturation: number, lightness: number];
 function hsl(h: string): Hsl {
   const [r, g, b] = parse(h).map(v => v / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
@@ -53,12 +51,6 @@ function hsl(h: string): Hsl {
 }
 function hex([h, s, l]: Hsl): string {
   const c = (1 - Math.abs(2 * l - 1)) * s, x = (n: number) => { const k = (n + h / 30) % 12; return 255 * (l - c / 2 * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }; return write([x(0), x(8), x(4)]);
-}
-/** The same colour, but as much darker or lighter as is necessary to see it on `under`. */
-function clear(color: string, under: string, least: number): string {
-  if (contrast(color, under) >= least) return color;
-  const to = contrast('#000000', under) > contrast('#ffffff', under) ? '#000000' : '#ffffff';
-  for (let part = 0.04; part < 1; part += 0.04) { const c = mix(color, to, part); if (contrast(c, under) >= least) return c; } return to;
 }
 /** The text on a colour: one of these, or black or white. */
 const textOn = (under: string, list: string[]) => list.find(c => contrast(c, under) >= 4.6) ?? (contrast('#000000', under) > contrast('#ffffff', under) ? '#000000' : '#ffffff');

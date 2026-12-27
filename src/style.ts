@@ -2,7 +2,7 @@
 //
 // Colours are the name of a palette colour ("ink"), a palette colour with an opacity ("ink@0.05"),
 // a hex value ("#1b4f9c") or "none".
-import { AREA_ROLES, BOX_ROLES, LINE_ROLES, TEXT_ROLES, snap, type AreaRole, type BoxRole, type LineRole, type TextMark, type TextRole } from './scene.ts';
+import { AREA_ROLES, BOX_ROLES, LINE_ROLES, TEXT_ROLES, snap, type AreaRole, type BoxMark, type BoxRole, type Change, type LineRole, type TextMark, type TextRole } from './scene.ts';
 import { near } from './language/check.ts';
 import { places, WORDS, type Word } from './words.ts';
 
@@ -39,6 +39,8 @@ export type Style = {
   shape: { radius: number; bend: number; head: number };
   /** Smallest node, and the space between its border and its text. */
   node: { width: number; height: number; pad: number; maxText: number; /** Size of an icon. */ icon: number; align: 'middle' | 'start'; /** Write the kind of a node, such as STORE, in its corner. Then the legend does not have the kinds. */ tags: boolean };
+  /** The colours of the parts that are different between two versions of a diagram. The program makes them darker or lighter if they are not clear on the paper. */
+  change: Record<Change, string>;
   /** Your own words in place of the English words that the program writes, such as those of the legend. */
   words: Partial<Record<Word, string>>;
 };
@@ -48,10 +50,10 @@ const names = <T>(o: Record<keyof T, true>) => Object.keys(o), FONTS = names<Rec
 const BOX = names<BoxLook>({ fill: true, stroke: true, width: true, dash: true, radius: true, shape: true, name: true, sub: true, deep: true, focal: true });
 const LINE = names<LineLook>({ stroke: true, width: true, dash: true, arrow: true, focalWidth: true });
 const PARTS: Record<string, string[]> = {
-  '': names<Style>({ name: true, description: true, palette: true, fonts: true, officeFonts: true, em: true, webFonts: true, background: true, text: true, boxes: true, lines: true, areas: true, tones: true, series: true, focal: true, optional: true, shape: true, node: true, words: true }),
+  '': names<Style>({ name: true, description: true, palette: true, fonts: true, officeFonts: true, em: true, webFonts: true, background: true, text: true, boxes: true, lines: true, areas: true, tones: true, series: true, focal: true, optional: true, shape: true, node: true, change: true, words: true }),
   fonts: FONTS, officeFonts: FONTS, em: FONTS, 'text.*': names<TextLook>({ font: true, size: true, weight: true, tracking: true, upper: true, color: true }), 'boxes.*': BOX, 'boxes.*.focal': BOX, 'lines.*': LINE,
   'areas.*': names<AreaLook>({ fill: true, stroke: true, width: true, focal: true, focalStroke: true, focalWidth: true }), focal: names<Style['focal']>({ box: true, line: true, text: true }), 'focal.box': BOX, 'focal.line': LINE, optional: BOX,
-  shape: names<Style['shape']>({ radius: true, bend: true, head: true }), node: names<Style['node']>({ width: true, height: true, pad: true, maxText: true, icon: true, align: true, tags: true }),
+  change: names<Style['change']>({ added: true, removed: true, changed: true }), shape: names<Style['shape']>({ radius: true, bend: true, head: true }), node: names<Style['node']>({ width: true, height: true, pad: true, maxText: true, icon: true, align: true, tags: true }),
 };
 const SHAPES: Record<NonNullable<BoxLook['shape']>, true> = { rect: true, pill: true, cylinder: true, cut: true, diamond: true, chevron: true }, GROUNDS: Record<Style['background'], true> = { plain: true, grid: true, dots: true };
 /** The parts of a style file that change nothing, because the program does not know their name or their value. A file with such a part still draws, so these are not errors. The names of colours, roles and words are in `checkStyle`. */
@@ -67,7 +69,7 @@ export function unusedParts(change: object): string[] {
 /** Stops if a style file or one of its parts is not an object. */
 export function objects(change: unknown): void {
   if (!isObject(change)) throw new Error('a style file must have a JSON object, such as { "extends": "signal", "palette": { "accent": "#005f73" } }.');
-  for (const k of ['palette', 'fonts', 'officeFonts', 'em', 'text', 'boxes', 'lines', 'areas', 'focal', 'optional', 'shape', 'node', 'words']) { const v = change[k]; if (v === undefined) continue; if (!isObject(v)) throw new Error(`${k} must be an object, such as "${k}": { ... }.`);
+  for (const k of ['palette', 'fonts', 'officeFonts', 'em', 'text', 'boxes', 'lines', 'areas', 'focal', 'optional', 'shape', 'node', 'change', 'words']) { const v = change[k]; if (v === undefined) continue; if (!isObject(v)) throw new Error(`${k} must be an object, such as "${k}": { ... }.`);
     if (['text', 'boxes', 'lines', 'areas'].includes(k)) for (const [r, look] of Object.entries(v)) if (look !== undefined && !isObject(look)) throw new Error(`${k}.${r} must be an object, such as "${r}": { ... }.`); }
 }
 
@@ -100,6 +102,15 @@ export function contrast(a: string, b: string): number {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05);
 }
 
+/** A colour between two others. */
+export const mix = (a: string, b: string, part: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * part).toString(16).padStart(2, '0')).join('');
+/** The colour, or a darker or lighter one that is clear on `under`. */
+export function clear(color: string, under: string, least: number): string {
+  if (contrast(color, under) >= least) return color;
+  const to = contrast('#000000', under) > contrast('#ffffff', under) ? '#000000' : '#ffffff';
+  for (let part = 0.04; part < 1; part += 0.04) { const c = mix(color, to, part); if (contrast(c, under) >= least) return c; } return to;
+}
+
 // ---------------------------------------------------------------- looks after `focal` and `optional`
 export function boxLook(s: Style, role: BoxRole, focal?: boolean, optional?: boolean, level?: number): BoxLook {
   const own = s.boxes[role], look: BoxLook = { ...own, ...(optional ? { name: undefined, sub: undefined, ...s.optional } : {}), ...(focal ? { name: undefined, sub: undefined, ...s.focal.box, ...(optional ? { dash: '5,4' } : {}) } : {}), ...(focal && own.stroke === 'none' ? { stroke: 'none' } : {}), ...(focal ? own.focal : {}) };
@@ -109,14 +120,27 @@ export function boxLook(s: Style, role: BoxRole, focal?: boolean, optional?: boo
   const under = solid(s, fill, s.palette.paper), name = contrast(s.palette.ink, under) >= contrast(s.palette.paper, under) ? 'ink' : 'paper';
   return { ...look, fill, name: own.name ?? name, sub: own.sub ?? (name === 'ink' && contrast(s.palette.muted, under) >= 4.5 ? 'muted' : name) };
 }
-export const lineLook = (s: Style, role: LineRole, focal?: boolean): LineLook => ({ ...s.lines[role], ...(focal ? s.focal.line : {}), ...(focal && s.lines[role].focalWidth ? { width: s.lines[role].focalWidth } : {}) });
+/** The colour of a part that is different between two versions. */
+export const changeColor = (s: Style, change: Change): string => clear(solid(s, s.change[change], s.palette.paper), s.palette.paper, 4.6);
+const FRAMES: BoxRole[] = ['zone', 'admin', 'network', 'phase', 'fragment', 'compartment', 'table'];
+/** The look of a box mark. A box that is new or different keeps its fill, because the fill shows its kind. */
+export function nodeLook(s: Style, m: Pick<BoxMark, 'role' | 'focal' | 'optional' | 'level' | 'change'>): BoxLook {
+  const look = boxLook(s, m.role, m.focal, m.optional, m.level); if (!m.change) return look;
+  const stroke = changeColor(s, m.change), width = look.width ?? 1;
+  if (m.role === 'header') return m.change === 'removed' ? { ...look, fill: 'none', name: stroke, sub: stroke } : look;
+  if (m.change !== 'removed') return { ...look, stroke, width: Math.max(width, 2.2), dash: undefined };
+  return { ...look, stroke, width: Math.max(width, 1.4), dash: '5,4', ...(FRAMES.includes(m.role) ? {} : { fill: 'none', name: stroke, sub: stroke }) };
+}
+export const lineLook = (s: Style, role: LineRole, focal?: boolean, change?: Change): LineLook => change ? { ...s.lines[role], stroke: changeColor(s, change), width: Math.max(s.lines[role].width ?? 1, 1.8), ...(change === 'removed' ? { dash: '5,4' } : {}) } : ({ ...s.lines[role], ...(focal ? s.focal.line : {}), ...(focal && s.lines[role].focalWidth ? { width: s.lines[role].focalWidth } : {}) });
 /** The colours of a shape that is not a box. */
-export function areaLook(s: Style, m: { role: AreaRole; focal?: boolean; tone?: number; series?: number }): AreaLook {
+export function areaLook(s: Style, m: { role: AreaRole; focal?: boolean; tone?: number; series?: number; change?: Change }): AreaLook {
+  if (m.change) { const a = s.areas[m.role], c = changeColor(s, m.change); return m.role === 'wash' ? { fill: `${c}@0.14` } : { ...a, fill: ['none', 'paper'].includes(a.fill) ? a.fill : c, stroke: a.stroke && a.stroke !== 'none' ? c : a.stroke }; }
   const a = s.areas[m.role], focal = m.focal && !!a.focal, line = m.series !== undefined && !m.focal ? s.series[m.series % s.series.length] : undefined;
   return { ...a, fill: focal ? a.focal! : m.tone !== undefined ? s.tones[m.tone % s.tones.length] : line && a.fill !== 'none' ? `${line}@${a.fill.split('@')[1] ?? 1}` : a.fill, stroke: m.focal && a.focalStroke || line || a.stroke, width: m.focal && a.focalWidth || a.width };
 }
 /** The colour of a text, if it is not the usual colour of its role. */
 export function textInk(s: Style, m: TextMark): string | undefined {
+  if (m.change) return changeColor(s, m.change);
   if (m.over) { const under = solid(s, areaLook(s, m.over).fill, s.palette.paper); return contrast(s.palette.ink, under) >= contrast(s.palette.paper, under) ? 'ink' : 'paper'; }
   return (m.in && boxLook(s, m.in.role, m.in.focal, false, m.in.level)[m.role === 'sub' ? 'sub' : 'name']) ?? (m.focal ? s.focal.text : undefined);
 }
@@ -140,6 +164,7 @@ export function checkStyle(style: Style): string[] {
   if (!Array.isArray(style.tones) || style.tones.length < 6) out.push('tones must have 6 colours or more.'); else style.tones.forEach((t, i) => seen(`tones[${i}]`, t));
   if (!Array.isArray(style.series) || style.series.length < 5) out.push('series must have 5 colours or more.'); else for (const [i, c] of style.series.entries()) if (!HEX.test(c) && !Object.hasOwn(style.palette, c)) out.push(`series[${i}] is "${c}". Write a palette colour or a hex value with 6 digits.`);
   for (const [k, b] of Object.entries(style.boxes)) if (b.deep && b.deep.split('@')[0] !== b.fill.split('@')[0]) out.push(`boxes.${k}.deep must have the same colour as its fill, with a different opacity.`);
+  for (const [k, v] of Object.entries(style.change)) if (typeof v !== 'string' || !HEX.test(v) && !Object.hasOwn(style.palette, v)) out.push(`change.${k} is "${v}". Write a palette colour or a hex value with 6 digits.`);
   if (style.webFonts && !/^https:\/\/[^\s"'<>]+$/.test(style.webFonts)) out.push('webFonts must be an https address.');
   for (const [k, v] of Object.entries(style.words)) { const same = (a: string, b: string) => places(a).sort().join() === places(b).sort().join();
     if (!(WORDS as readonly string[]).includes(k)) out.push(`words: the program does not write "${k}".${near(k, WORDS)} "saydraw styles words" shows all words.`);

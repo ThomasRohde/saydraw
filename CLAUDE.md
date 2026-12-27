@@ -46,9 +46,13 @@ Draw a graph that has groups with names through `fitTitles`, and the names with 
 
 Each word that a layout writes itself, such as "Not shown", comes from `word(style, ...)` and is in the list in `src/words.ts`. A new word also goes in `docs/danish.json`. A name from the file never goes through `word`.
 
+`src/compare.ts` compares two models for `saydraw diff`. It makes one model with the parts of both, and gives a part its `change`: added, removed or changed. The layout of the type draws that model, so each layout in `COMPARED` must put the `change` of an item on its marks. The style has the colours, and `src/layout/changes.ts` adds the signs and the legend. If you give a new type to `COMPARED`, or a new option to a type in it, look at the drawing of a change. What the drawing cannot show has `drawn: false`, and the list tells it.
+
+`scripts/pull-request.mjs` is the GitHub Action with `mode: diff`. It runs on the computer of GitHub without this repository's packages, so it uses only Node. `test/action.test.ts` tries it with a small copy of the API of GitHub. A text from a pull request must never become a command or Markdown there.
+
 `src/fonts.ts` puts the fonts in an SVG. `src/fonts.ts`, `src/png.ts` and `src/cli.ts` need Node, so `src/index.ts` must not import them. `src/markdown.ts` finds the diagrams in a Markdown file. After a change that changes the first drawing in the README, run `node src/cli.ts README.md`.
 
-`scripts/hero.ts` makes the moving picture at the top of the README (it needs `ffmpeg`). Run it after a change to a built-in style. `skills/saydraw` and `.claude-plugin` give the program to agents, and `action.yml` with `scripts/action.sh` is the GitHub Action. All three get the program from npm as version 1, so they must not name something that is only on main.
+`scripts/hero.ts` makes the moving picture at the top of the README (it needs `ffmpeg`). Run it after a change to a built-in style. `skills/saydraw` and `.claude-plugin` give the program to agents, and `action.yml` with `scripts/action.sh` and `scripts/pull-request.mjs` is the GitHub Action. All three get the program from npm as version 1, so they must not name something that is only on main.
 
 `editors/vscode` is the VS Code extension. `render.ts` has the part that does not need VS Code. To make the package: `npm run vscode`, then `npx @vscode/vsce package --no-dependencies` in that folder. It has its own version number, and a person publishes it by hand.
 

@@ -1,4 +1,6 @@
 import { check, type Model, type Problem } from './language/check.ts';
+import { COMPARED, compareModels, type Difference } from './compare.ts';
+import { signs } from './layout/changes.ts';
 import { finish, outside } from './layout/common.ts';
 import { explain } from './layout/note.ts';
 import { LAYOUTS } from './layout/index.ts';
@@ -8,13 +10,14 @@ import type { Scene } from './scene.ts';
 import { checkStyle, extend, objects, type Style, type StyleChange } from './style.ts';
 import { STYLES } from './styles/index.ts';
 import { makeStyle, TASTE, type Taste } from './taste.ts';
+import { word } from './words.ts';
 import { fromD2 } from './d2.ts';
 import { fromGraphviz } from './graphviz.ts';
 import { fromMermaid } from './mermaid.ts';
 import { fromPlantuml } from './plantuml.ts';
 
-export { check, extend, checkStyle, STYLES, makeStyle, TASTE, fromMermaid, fromPlantuml, fromGraphviz, fromD2 };
-export type { Model, Problem, Scene, Style, StyleChange, Taste };
+export { check, extend, checkStyle, STYLES, makeStyle, TASTE, fromMermaid, fromPlantuml, fromGraphviz, fromD2, COMPARED };
+export type { Difference, Model, Problem, Scene, Style, StyleChange, Taste };
 /** The diagram types that the program can draw. `check` knows all types of the language. */
 export const DRAWN: string[] = Object.keys(LAYOUTS);
 
@@ -46,8 +49,8 @@ export function resolveStyle(style: string | StyleFile = 'editorial'): Style {
 /** The style of `compile`. A change must be a correct style, as in a JSON file. */
 function styleOf(style: Options['style']): Style {
   // A full style of an older version can have no value for a new role. Then it is a change of the editorial style.
-  const same = (k: string, v: unknown) => k === 'words' || k in (style as Style) && (typeof v !== 'object' || Object.keys(v!).every(r => r in (style as any)[k]));
-  if (typeof style === 'object' && !('extends' in style) && !('taste' in style) && Object.entries(STYLES.editorial).every(([k, v]) => same(k, v))) return { words: {}, ...style } as Style;
+  const same = (k: string, v: unknown) => k === 'words' || k === 'change' || k in (style as Style) && (typeof v !== 'object' || Object.keys(v!).every(r => r in (style as any)[k]));
+  if (typeof style === 'object' && !('extends' in style) && !('taste' in style) && Object.entries(STYLES.editorial).every(([k, v]) => same(k, v))) return { words: {}, change: STYLES.editorial.change, ...style } as Style;
   const full = resolveStyle(style as string | StyleFile), wrong = typeof style === 'object' ? checkStyle(full) : []; if (wrong.length) throw new Error(`the style is not correct:\n${wrong.join('\n')}`); return full;
 }
 
@@ -68,4 +71,19 @@ export function compile(source: string, options: Options = {}): Result {
   for (const text of outside(scene, style)) warnings.push({ line: at(`"${text}"`), msg: `the text "${text}" is longer than its space, so a side of the drawing cuts it. Make it shorter.` });
   const meta: Meta = { type: model.type, title: model.title, about: model.about, slug: slugOf(options.slug ?? model.title) };
   return { ok: true, errors: [], warnings, scene, svg: toSvg(scene, style, meta), html: toHtml(scene, style, meta), pptx: () => toPptx(scene, style, meta) };
+}
+
+export type Compared = { ok: true; differences: Difference[]; warnings: Problem[]; /** One drawing with the parts of the two diagrams. It is not there if this version cannot draw the changes of this type. */ drawing?: { svg: string; html: string; pptx: () => Uint8Array<ArrayBuffer>; scene: Scene } }
+  | { ok: false; /** The errors in each text. */ old: Problem[]; now: Problem[]; /** The two are not the same type. */ types?: [old: string, now: string] };
+/** Finds what is different between two diagrams, and draws it in one picture. The parts that are new, removed or different have a colour and a sign. */
+export function compare(old: string, now: string, options: Options = {}): Compared {
+  const a = check(old), b = check(now); if (a.errors.length || b.errors.length) return { ok: false, old: a.errors, now: b.errors };
+  if (a.model.type !== b.model.type) return { ok: false, old: [], now: [], types: [a.model.type, b.model.type] };
+  const { differences, model } = compareModels(a.model, b.model), warnings: Problem[] = []; if (!COMPARED.includes(model.type)) return { ok: true, differences, warnings };
+  let style = styleOf(options.style); if (options.webFonts === false) style = { ...style, webFonts: '' };
+  const drawing = LAYOUTS[model.type](model, style); if (drawing.crowded) warnings.push({ line: 1, msg: `there is no clear space for ${drawing.crowded} arrow ${drawing.crowded === 1 ? 'label' : 'labels'} in the drawing of the changes.` }); for (const msg of drawing.warnings ?? []) warnings.push({ line: 1, msg });
+  const scene = finish(signs(drawing, style), style, options.legend !== false, model.source), title = word(style, '{title}: what changed', model.title);
+  const about = differences.length ? differences.slice(0, 40).map(d => d.text).join('. ') + (differences.length > 40 ? `. And ${differences.length - 40} more changes` : '') + '.' : 'The two diagrams have the same meaning.';
+  const meta: Meta = { type: model.type, title, about, slug: slugOf(options.slug ?? title) };
+  return { ok: true, differences, warnings, drawing: { scene, svg: toSvg(scene, style, meta), html: toHtml(scene, style, meta), pptx: () => toPptx(scene, style, meta) } };
 }

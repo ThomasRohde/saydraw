@@ -3,7 +3,7 @@
 import { iconGroups } from './icons.ts';
 import { near, usage } from './language/check.ts';
 import { soft, TYPES, type Type } from './language/grammar.ts';
-import { DRAWN, STYLES } from './index.ts';
+import { COMPARED, DRAWN, STYLES } from './index.ts';
 import { FOREIGN } from './foreign.ts';
 import { READS } from './mermaid.ts';
 import { TASTE } from './taste.ts';
@@ -90,6 +90,7 @@ To make a diagram:
 Commands:
   saydraw <file> ...            draws the diagrams of .dd files, Markdown files and folders
   saydraw check <file> ...      finds errors, and writes no file
+  saydraw diff <old> <new>      draws what changed between two versions, in one picture
   saydraw import <file>         makes the text of a diagram from Mermaid, PlantUML, Graphviz or D2
   saydraw example <name>        shows an example to start from. With no name, shows all names
   saydraw styles [name]         shows the styles, or one style as JSON. A name can also be a taste
@@ -108,7 +109,7 @@ Options to draw:
       --no-web-fonts        uses only the fonts on the computer of the reader
 
 Other options:
-      --json                gives the result as JSON, for saydraw <file> and saydraw check
+      --json                gives the result as JSON, also for check and diff
   -v, --version
   -h, --help
 
@@ -116,7 +117,7 @@ Use - as the file name to read from the terminal input.
 Exit codes: 0 correct, 1 errors in a diagram, 2 wrong use, 3 a correct text that this version cannot draw,
 4 a fault in the program, not in the text.
 
-Pages of help: types, <type>, language, icons, styles, output, import, markdown, check, json, all
+Pages of help: types, <type>, language, icons, styles, output, diff, import, markdown, check, json, all
 `;
 
 const rows = (list: [string, string][], pad = '  ') => { const w = Math.max(...list.map(([a]) => a.length)) + 2; return list.map(([a, b]) => pad + a.padEnd(w) + b).join('\n'); };
@@ -288,6 +289,33 @@ give a second text to a box, and select a type that says more, such as swimlane 
 Next: saydraw help graph, or saydraw help types
 `;
 
+const diff = () => `saydraw diff old.dd new.dd draws the two versions in one picture, new-diff.svg, and lists what changed.
+
+  green, with +       a part that only the new version has
+  red, with -         a part that only the old version has
+  yellow, with a dot  a part that is different, such as "v8 \u2192 v9"
+
+  saydraw diff old.dd new.dd -o changes.svg     or .html, .pptx or .png. --style and the other options to draw also work
+  saydraw diff old.dd new.dd --json             the list as JSON
+  git show main:orders.dd | saydraw diff - orders.dd     the version on the branch main, and the file here
+  saydraw diff old.md new.md -o changes         each diagram that changed in a Markdown file. changes is a folder
+
+An item is the same item if its id is the same, so keep the ids when you change a text. Without an id, or with a new id, the name
+must be the same. The two diagrams must have the same type. saydraw compares the meaning, not the lines: a comment is no change.
+For a sequence, the order of the messages counts.
+The drawing does not show a change of the title, "about", "main", "rank" or "focal". The list has these, with
+"(not in the drawing)".
+
+It draws the changes in: ${COMPARED.join(', ')}.
+For the other types it only lists the changes, and the exit code is 3.
+To explain a change that you plan, with a text for each step, see also: saydraw help architecture-delta
+
+With --json: { "ok": true, "output": "new-diff.svg", "changes": [{ "change": "added", "kind": "service", "name": "...", "what": [],
+"line": 7, "oldLine": 6, "drawn": true, "text": "..." }], "problems": [] }. "line" is in the new file, and "oldLine" in the old one.
+For Markdown, "diagrams" has one such list for each diagram, with its "title" and "change": added, removed, changed or same.
+Exit codes: 0 also if there are changes, 1 errors in a diagram, 2 wrong use, 3 the changes cannot be drawn.
+`;
+
 const checking = `saydraw check orders.dd finds the errors in a text. It writes no file.
 
   saydraw check orders.dd          one file
@@ -344,10 +372,10 @@ The help for a type shows \`[icon name]\` on the lines that can have an icon. A 
 Next: saydraw help types
 `;
 
-const all = () => [language(), types(), ...Object.keys(TYPES).map(type), list(), styles(), output, foreign, markdown, checking, json].map(p => p.trimEnd()).join(`\n\n${'='.repeat(60)}\n\n`) + '\n';
+const all = () => [language(), types(), ...Object.keys(TYPES).map(type), list(), styles(), output, diff(), foreign, markdown, checking, json].map(p => p.trimEnd()).join(`\n\n${'='.repeat(60)}\n\n`) + '\n';
 
-const PAGES: Record<string, () => string> = { types, language, icons: list, styles, output: () => output, import: () => foreign, markdown: () => markdown, check: () => checking, json: () => json, all };
-const ALIAS: Record<string, string> = { mermaid: 'import', mmd: 'import', plantuml: 'import', puml: 'import', graphviz: 'import', dot: 'import', d2: 'import', taste: 'styles', md: 'markdown', readme: 'markdown', png: 'output', svg: 'output', html: 'output', pptx: 'output', powerpoint: 'output', words: 'styles', fonts: 'styles', icon: 'icons', type: 'types', style: 'styles', syntax: 'language', rules: 'language', errors: 'check', example: 'types', examples: 'types' };
+const PAGES: Record<string, () => string> = { types, language, icons: list, styles, output: () => output, diff, import: () => foreign, markdown: () => markdown, check: () => checking, json: () => json, all };
+const ALIAS: Record<string, string> = { compare: 'diff', changes: 'diff', mermaid: 'import', mmd: 'import', plantuml: 'import', puml: 'import', graphviz: 'import', dot: 'import', d2: 'import', taste: 'styles', md: 'markdown', readme: 'markdown', png: 'output', svg: 'output', html: 'output', pptx: 'output', powerpoint: 'output', words: 'styles', fonts: 'styles', icon: 'icons', type: 'types', style: 'styles', syntax: 'language', rules: 'language', errors: 'check', example: 'types', examples: 'types' };
 /** A page of help, or null if there is no such page. */
 export function page(name?: string): string | null {
   if (!name || name === 'help') return MAIN;

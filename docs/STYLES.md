@@ -87,6 +87,7 @@ A name in braces is a place for a number or a name. Keep it, but you can move it
 | `areas` | Fill, stroke and width of the shapes that are not boxes: bands, layers, the sides of a solid, and dots. `focal` and `focalStroke` are the colours of the most important one. |
 | `tones` | At least six colours for the layers of a streamgraph. The largest layer gets the first one. |
 | `series` | At least five colours for the lines of a chart with many series. The focal series always has the accent. |
+| `change` | Three colours for `saydraw diff`: `added`, `removed` and `changed`. |
 | `focal` | What changes on the most important items. |
 | `optional` | What changes on optional nodes. |
 | `shape` | Corner radius of boxes, corner radius of arrows, and arrowhead length. |

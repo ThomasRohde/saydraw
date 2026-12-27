@@ -1,7 +1,7 @@
 import type { Link, Model } from '../language/check.ts';
 import { overlaps, type Box, type Mark, type Pt } from '../scene.ts';
 import { nodeSize, type Style } from '../style.ts';
-import { isFocal, items, labelMark, type Drawing, type LegendEntry } from './common.ts';
+import { goesBack, tint, isFocal, items, labelMark, type Drawing, type LegendEntry } from './common.ts';
 import { layoutGraph, type Graph } from './graph.ts';
 import { word } from '../words.ts';
 
@@ -20,17 +20,17 @@ function draw(m: Model, style: Style, free: boolean, main: string[]): Drawing | 
   const states = items(m, 'state'), index = new Map(states.map((x, i) => [x.id!, i])), id = (l: string[]) => l.map(x => index.get(x)!), n = states.length;
   const sizes = states.map(x => nodeSize(style, x.args[0], x.args[1])), first = states.findIndex(x => x.flags.has('initial')), ends = states.flatMap((x, i) => x.flags.has('final') ? [i] : []);
   // A state that only goes back to where it came from is a detour. It can be above or below that state.
-  const aside = (l: Link) => !l.flags.has('return') && l.from !== l.to && !main.includes(l.to) && m.links.every(q => q === l || (q.from !== l.to && q.to !== l.to) || (q.from === l.to && q.to === l.from && q.flags.has('return'))) && m.links.some(q => q.from === l.to && q.to === l.from) && !states[index.get(l.to)!].flags.has('final');
+  const aside = (l: Link) => !goesBack(l) && l.from !== l.to && !main.includes(l.to) && m.links.every(q => q === l || (q.from !== l.to && q.to !== l.to) || (q.from === l.to && q.to === l.from && q.flags.has('return'))) && m.links.some(q => q.from === l.to && q.to === l.from) && !states[index.get(l.to)!].flags.has('final');
   // A state that has only one neighbour, and is not on the main path, can also be directly below or above it.
   const side = (l: Link) => !main.includes(l.to) && l.from !== l.to && m.links.every(q => q === l || q.from !== l.to && q.to !== l.to) && m.links.some(q => q !== l && q.from === l.from);
   // The usual path: the main path, or the first arrow of each state. All other arrows can go in any direction, so a side state can be near its source.
-  const path = [...main]; if (!path.length && first >= 0) for (let at = states[first].id!; at && !path.includes(at); at = m.links.find(l => l.from === at && l.to !== at && !l.flags.has('return'))?.to ?? '') path.push(at);
+  const path = [...main]; if (!path.length && first >= 0) for (let at = states[first].id!; at && !path.includes(at); at = m.links.find(l => l.from === at && l.to !== at && !goesBack(l) && l.change !== 'removed')?.to ?? '') path.push(at);
   const usual = (l: Link) => path.some((x, i) => x === l.from && path[i + 1] === l.to);
   const late = ends.filter(i => free && m.links.some(l => l.to === states[i].id && side(l))), last = ends.filter(i => !late.includes(i));
   // The start dot and the end rings are small nodes, so the arrows go around them.
   const g: Graph = {
     nodes: [...states.map((x, i) => ({ id: x.id!, w: sizes[i].w, h: sizes[i].h, group: -1 })), { id: '', w: DOT, h: DOT, group: -1, fit: 'middle' }, ...last.map(() => ({ id: '', w: RING, h: RING, group: -1, fit: 'middle' as const }))], groups: [], peerings: [],
-    edges: [...m.links.map(l => { const i = main.indexOf(l.from); return { from: index.get(l.from)!, to: index.get(l.to)!, kind: l.flags.has('return') ? 'back' as const : 'forward' as const, detour: aside(l), side: side(l), after: !main.length && path.length > 2 && usual(l), loose: path.length > 2 && !usual(l), label: l.args[0] ?? null, weight: i >= 0 && main[i + 1] === l.to ? 3 : isFocal(l) ? 2 : 1, dashed: false }; }),
+    edges: [...m.links.map(l => { const i = main.indexOf(l.from); return { from: index.get(l.from)!, to: index.get(l.to)!, kind: goesBack(l) ? 'back' as const : 'forward' as const, detour: aside(l), side: side(l), after: !main.length && path.length > 2 && usual(l), loose: path.length > 2 && !usual(l), label: l.args[0] ?? null, weight: i >= 0 && main[i + 1] === l.to ? 3 : isFocal(l) ? 2 : 1, dashed: false }; }),
       { from: n, to: first, kind: 'forward', label: null, weight: 4, dashed: false, next: true }, ...last.map((i, k) => ({ from: i, to: n + 1 + k, kind: 'free' as const, after: true, label: null, weight: 4, dashed: false }))],
     main: id(main), ranks: m.hints.filter(h => h.kind === 'rank').map(h => id(h.ids)),
   };
@@ -39,9 +39,9 @@ function draw(m: Model, style: Style, free: boolean, main: string[]): Drawing | 
   g.edges.forEach((e, i) => { const k = e.from === n ? n : e.to > n ? e.to : -1, line = p.paths[i]; if (k < 0 || line.length !== 2) return;
     const [end, own] = k === n ? [0, 1] : [1, 0], dx = line[own].x - line[end].x, dy = line[own].y - line[end].y, far = Math.abs(dx) + Math.abs(dy) - 40; if (far <= 0) return;
     const move = { x: Math.sign(dx) * far, y: Math.sign(dy) * far }; line[end] = { x: line[end].x + move.x, y: line[end].y + move.y }; p.nodes[k] = { ...p.nodes[k], x: p.nodes[k].x + move.x, y: p.nodes[k].y + move.y }; });
-  g.edges.forEach((e, i) => { const l = m.links[i]; marks.push({ t: 'line', role: 'flow', points: p.paths[i], hops: p.hops[i], arrow: true, focal: l && isFocal(l) }); });
-  m.links.forEach((l, i) => { const b = p.labels[i]; if (b) marks.push(labelMark(style, 'label', l.args[0], b, isFocal(l))); });
-  states.forEach((x, i) => marks.push({ t: 'box', role: 'step', box: p.nodes[i], name: sizes[i].name, sub: sizes[i].sub, focal: isFocal(x) }));
+  g.edges.forEach((e, i) => { const l = m.links[i]; marks.push({ t: 'line', role: 'flow', points: p.paths[i], hops: p.hops[i], arrow: true, focal: l && isFocal(l), change: l?.change }); });
+  m.links.forEach((l, i) => { const b = p.labels[i]; if (b) marks.push(tint(l, labelMark(style, 'label', l.args[0], b, isFocal(l)))); });
+  states.forEach((x, i) => marks.push({ t: 'box', role: 'step', box: p.nodes[i], name: sizes[i].name, sub: sizes[i].sub, focal: isFocal(x), change: x.change }));
   marks.push({ t: 'circle', role: 'dot', at: centre(p.nodes[n]), r: DOT / 2 });
   last.forEach((_, k) => { const at = centre(p.nodes[n + 1 + k]); marks.push({ t: 'circle', role: 'ring', at, r: RING / 2 }, { t: 'circle', role: 'dot', at, r: RING / 2 - 3 }); });
   const area = { ...p.area };

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { examplesOf, page, pageNames, styleList, suggest } from './help.ts';
-import { cannotDraw, check, checkStyle, compile, DRAWN, resolveStyle, STYLES, type Problem, type Style } from './index.ts';
+import { cannotDraw, check, checkStyle, compare, COMPARED, compile, DRAWN, type Difference, resolveStyle, STYLES, type Problem, type Style } from './index.ts';
 import { embedFonts } from './fonts.ts';
 import { byFence, byFile, byText, FOREIGN, type Foreign } from './foreign.ts';
 import { TYPES } from './language/grammar.ts';
@@ -19,7 +19,7 @@ const OPTIONS = {
   out: { type: 'string', short: 'o' }, format: { type: 'string', short: 'f' }, style: { type: 'string', short: 's' }, watch: { type: 'boolean', short: 'w' }, 'embed-fonts': { type: 'boolean' }, 'no-legend': { type: 'boolean' }, 'no-web-fonts': { type: 'boolean' },
   json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 } as const;
-const COMMANDS = ['check', 'import', 'example', 'styles', 'help'];
+const COMMANDS = ['check', 'diff', 'import', 'example', 'styles', 'help'];
 /** Wrong use of the command. `help` is the command that shows more. */
 class Misuse extends Error { help: string; constructor(message: string, help = 'saydraw help') { super(message); this.help = help; } }
 
@@ -74,13 +74,13 @@ const titleOf = (file: string) => { const t = path.basename(file).replace(/\.[^.
 const foreignErrors = (file: string, text: string, list: Problem[], first = 0): Report[] => list.map(p => ({ file, line: p.line + first, level: 'error', message: p.msg, source: (text.split(/\r?\n/)[p.line - 1] ?? '').trim(), help: 'saydraw help import' }));
 type Diagram = { text: string; /** The first line of the diagram in its file. */ line: number; block?: Block; /** The author wrote a different language, such as Mermaid, so the lines of this text are not in the file. */ foreign?: boolean };
 /** The diagrams in a file: one in a .dd file, any number in a Markdown file. */
-function diagrams(i: Input): { text: string; list: Diagram[]; errors: Report[] } {
+function diagrams(i: Input, optional = false): { text: string; list: Diagram[]; errors: Report[] } {
   const text = read(i.file);
   const lost = lostLetters(i.file, text); if (lost.length) return { text, list: [], errors: lost };
   const other = i.file === '-' ? byText(text) : byFile(i.file);
   if (other) { const r = other.read(text, titleOf(i.file === '-' ? '' : i.file)); return r.ok ? { text, list: [{ text: r.text, line: 1, foreign: true }], errors: [] } : { text, list: [], errors: foreignErrors(i.file, text, r.errors) }; }
   if (!i.markdown) return { text, list: [{ text, line: 1 }], errors: [] };
-  const { blocks, errors } = findBlocks(text); if (!blocks.length && !errors.length) { const other = foreignBlocks(text); throw other.length ? new Misuse(`${i.file} has ${counted(other)}, but no diagram of saydraw. To change ${other.length === 1 ? 'it' : 'them'} into Saydraw text: saydraw import ${i.file} -o diagrams`, 'saydraw help import') : new Misuse(`${i.file} has no diagram. Write one in a block that starts with ${'```'}saydraw.`, 'saydraw help markdown'); }
+  const { blocks, errors } = findBlocks(text); if (!blocks.length && !errors.length && !optional) { const other = foreignBlocks(text); throw other.length ? new Misuse(`${i.file} has ${counted(other)}, but no diagram of saydraw. To change ${other.length === 1 ? 'it' : 'them'} into Saydraw text: saydraw import ${i.file} -o diagrams`, 'saydraw help import') : new Misuse(`${i.file} has no diagram. Write one in a block that starts with ${'```'}saydraw.`, 'saydraw help markdown'); }
   return { text, list: blocks.map(b => ({ text: b.source, line: b.line + 1, block: b })), errors: errors.map(e => ({ file: i.file, line: e.line, level: 'error', message: e.msg, source: (text.split(/\r?\n/)[e.line - 1] ?? '').trim(), help: 'saydraw help markdown' })) };
 }
 /** A problem of a full diagram is on its first line. */
@@ -198,6 +198,47 @@ async function draw(files: Input[], v: Values, single: boolean): Promise<Run> {
   return run;
 }
 
+/** What is different between two diagrams, or between the diagrams of two Markdown files. */
+type Pair = { title: string; change: 'added' | 'removed' | 'changed' | 'same'; output: string | null; changes: Difference[] };
+/** Draws two versions in one picture, and lists the changes. */
+async function runDiff(names: string[], v: Values): Promise<number> {
+  const help = 'saydraw help diff', wrong = (m: string) => new Misuse(m, help), like = 'For example: saydraw diff old.dd new.dd';
+  if (names.length !== 2) throw wrong(`write two files: first the old one, then the new one. ${like}`);
+  if (names[0] === names[1]) throw wrong(names[0] === '-' ? 'only one of the two files can be -.' : `the two files are the same file. ${like}`);
+  const dir = names.find(isFolder); if (dir !== undefined) throw wrong(`${dir} is a folder. Write two files. ${like}`);
+  const [a, b] = names.map(f => inputs([f])[0]), many = a.markdown || b.markdown, file = v.out === '-' || !!v.out && FORMATS.includes(path.extname(v.out).slice(1).toLowerCase()) && !isFolder(v.out), format = file && v.out !== '-' ? path.extname(v.out!).slice(1).toLowerCase() : v.format ?? 'svg';
+  if (a.markdown !== b.markdown) throw wrong('one file is Markdown and the other one is not. Compare two files of the same kind.');
+  if (v.format && !FORMATS.includes(v.format)) throw wrong(`--format must be ${FORMATS.join(', ').replace(/, (\w+)$/, ' or $1')}.`);
+  if (v.format && file && v.format !== (v.out === '-' ? 'svg' : format)) throw wrong(`-o ${v.out} and --format ${v.format} are not the same format. Remove --format.`);
+  if (v.out !== undefined && !file && path.extname(v.out) && !isFolder(v.out)) throw wrong('the output file must end with .svg, .html, .pptx or .png. For a folder, make the folder first or use a name without a point.');
+  if (many && file) throw wrong('two Markdown files can have more than one diagram. Give a folder, such as -o changes.');
+  if (v.out === '-' && v.json) throw wrong('--json and the SVG cannot both go to the terminal. Add an output file, such as -o changes.svg.');
+  const list: Report[] = [], style = styleOf(v.style ?? 'editorial', list), now = diagrams(b, a.markdown), old = diagrams(a, now.list.length + now.errors.length > 0), pairs: Pair[] = [], taken = new Set<string>(); let undrawn = false, picture = '';
+  list.push(...old.errors, ...now.errors);
+  const folder = v.out !== undefined && !file ? v.out : b.file === '-' ? '.' : path.dirname(b.file), base = b.file === '-' ? 'diagram' : baseOf(b.file), options = { style, legend: !v['no-legend'], webFonts: !v['no-web-fonts'] };
+  const save = async (title: string, r: { svg: string; html: string; pptx: () => Uint8Array }): Promise<string | null> => {
+    const own = (text: string) => { if (!v['embed-fonts']) return text; const e = embedFonts(text); if (e.missing.length) list.push(...reports(b.file, '', '', 'warning', [{ line: 1, msg: `saydraw does not have the font ${e.missing.join(' or ')}, so it is not in the drawing. A reader sees it only if their computer has it.` }])); return e.text; };
+    if (v.out === '-') { picture = own(r.svg); return null; }
+    let out = file ? v.out! : ''; if (!out) { const name = many ? `${nameOf(base)}-${nameOf(title)}` : base; let n = 1; do out = path.join(folder, `${name}-diff${n > 1 ? `-${n}` : ''}.${format}`); while (++n && taken.has(out)); } taken.add(out);
+    write(out, format === 'pptx' ? r.pptx() : format === 'png' ? await toPng(r.svg) : own(format === 'html' ? r.html : r.svg), !file && v.out !== undefined); return out; };
+  const faults = (i: Input, d: Diagram, errors: Problem[], level: Report['level'] = 'error') => { list.push(...reports(i.file, d.text, check(d.text).model.type, level, placed(d, errors))); };
+  const titled = (l: Diagram[]) => l.map(d => { const { model } = check(d.text); return { d, title: model.title, type: model.type }; }), x = titled(old.list), y = titled(now.list), match = new Map<typeof y[0], typeof x[0]>(), left = () => x.filter(p => ![...match.values()].includes(p));
+  // A diagram in Markdown is the same one if its title is the same. If not, it is the next one of the same type.
+  if (!many) { if (x[0] && y[0]) match.set(y[0], x[0]); } else for (const same of [(p: typeof x[0], q: typeof x[0]) => p.title === q.title && p.type === q.type, (p: typeof x[0], q: typeof x[0]) => p.type === q.type]) for (const q of y) { const p = !match.has(q) && left().find(p => same(p, q)); if (p) match.set(q, p); }
+  if (!list.some(r => r.level === 'error')) for (const q of y) { const p = match.get(q), slug = `${many ? `${base} ${q.title}` : base} diff`;
+    if (!p) { const r = compile(q.d.text, { ...options, slug }); if (r.ok) pairs.push({ title: q.title, change: 'added', output: await save(q.title, r), changes: [] }); else faults(b, q.d, r.errors); continue; }
+    const r = compare(p.d.text, q.d.text, { ...options, slug });
+    if (!r.ok) { if (r.types) faults(b, q.d, [{ line: q.d.line, msg: `the old diagram is a "${r.types[0]}", and the new one is a "${r.types[1]}". saydraw can compare only two diagrams of the same type.` }]); faults(a, p.d, r.old); faults(b, q.d, r.now); continue; }
+    faults(b, q.d, r.warnings, 'warning'); const some = r.differences.length > 0; if (!r.drawing && some) { undrawn = true; faults(b, q.d, [{ line: q.d.line, msg: `this version can list the changes in a "${q.type}", but it cannot draw them. It can draw the changes in: ${COMPARED.join(', ')}. To see the two versions, draw each file.` }]); }
+    pairs.push({ title: q.title, change: some ? 'changed' : 'same', output: r.drawing && (some || !many) ? await save(q.title, r.drawing) : null, changes: r.differences }); }
+  if (many) for (const p of left()) pairs.push({ title: p.title, change: 'removed', output: null, changes: [] });
+  const ok = !list.some(r => r.level === 'error'), code = ok ? 0 : undrawn && !list.some(r => r.level === 'error' && !r.message.startsWith('this version can list')) ? 3 : 1;
+  if (v.json) { say(JSON.stringify(many ? { ok, diagrams: pairs, problems: list } : { ok, output: pairs[0]?.output ?? null, changes: pairs[0]?.changes ?? [], problems: list }, null, 2)); return code; }
+  const text = pairs.flatMap(p => [...(many ? [`${p.change === 'same' ? 'no change in' : p.change} "${p.title}"${p.output ? `: ${p.output}` : ''}`] : p.output ? [p.output] : []), ...(p.change === 'same' && !many ? ['The two diagrams have the same meaning.'] : p.changes.map(d => `  ${d.text}${d.drawn || code === 3 ? '' : ' (not in the drawing)'}`))]).join('\n');
+  show(list); if (picture) { say(picture); if (text) console.error(text); } else if (text) say(text);
+  return code;
+}
+
 async function runDraw(names: string[], v: Values): Promise<number> {
   const file = v.out === '-' || !!v.out && FORMATS.includes(path.extname(v.out).slice(1).toLowerCase()) && !isFolder(v.out), one = names.length === 1 && !isFolder(names[0]) && !MARKDOWN.test(names[0]), list = FORMATS.map(f => '.' + f).join(', ').replace(/, (\S+)$/, ' or $1');
   if (v.format && !FORMATS.includes(v.format)) throw new Misuse(`--format must be ${FORMATS.join(', ').replace(/, (\w+)$/, ' or $1')}.`);
@@ -265,12 +306,13 @@ async function main(argv: string[]): Promise<number> {
   if (!first) { if (argv.length) throw new Misuse('write the name of a file. For example: saydraw diagram.dd'); return runHelp(); }
 
   const command = COMMANDS.includes(first) ? first : '';
-  const extra = Object.keys(v).filter(k => command && !(command === 'check' && k === 'json') && !(command === 'import' && k === 'out')); if (extra.length) throw new Misuse(`"saydraw ${command}" does not use --${extra[0]}. Remove it.`);
+  const extra = Object.keys(v).filter(k => command && !(command === 'check' && k === 'json') && !(command === 'import' && k === 'out') && !(command === 'diff' && k !== 'watch')); if (extra.length) throw new Misuse(`"saydraw ${command}" does not use --${extra[0]}. Remove it.`);
   if (command === 'check') return runCheck(rest, v.json);
   if (command === 'import') return runImport(rest, v);
+  if (command === 'diff') return runDiff(rest, v);
   if (command && rest.length > 1) throw new Misuse(`write one name after "saydraw ${command}".`);
   if (!command && rest.length && !/[./\\]/.test(first) && !fs.existsSync(first)) throw new Misuse(`"${first}" is not a command.${suggest(first, COMMANDS)}`);
-  const late = command ? undefined : rest.find(a => ['check', 'import'].includes(a) && !fs.existsSync(a)); if (late) throw new Misuse(`the command comes before the file. Write: saydraw ${late} ${[first, ...rest].filter(a => a !== late).join(' ')}`);
+  const late = command ? undefined : rest.find(a => ['check', 'diff', 'import'].includes(a) && !fs.existsSync(a)); if (late) throw new Misuse(`the command comes before the file. Write: saydraw ${late} ${[first, ...rest].filter(a => a !== late).join(' ')}`);
   return command === 'example' ? runExample(rest[0]) : command === 'styles' ? runStyles(rest[0]) : command === 'help' ? runHelp(rest[0]) : runDraw([first, ...rest], v);
 }
 

@@ -2,8 +2,8 @@
 name: Action
 on:
   pull_request:
-    paths: [action.yml, scripts/action.sh, .github/workflows/action.yml]
-permissions: { contents: read }
+    paths: [action.yml, scripts/action.sh, scripts/pull-request.mjs, .github/workflows/action.yml]
+permissions: { contents: read, pull-requests: read }
 jobs:
   try:
     runs-on: ubuntu-latest
@@ -36,3 +36,9 @@ jobs:
         with: { files: docs/try, version: '${{ env.PACKED }}' }
       - name: The check finds the old drawing
         run: test "${{ steps.old.outcome }}" = failure
+      - run: git checkout -q -- . && git clean -fdq
+      # This job cannot write, so the list of the changes in this pull request is in the summary of the run.
+      - id: diff
+        uses: ./
+        with: { mode: diff, version: '${{ env.PACKED }}' }
+      - run: echo "${{ steps.diff.outputs.changed }}" | grep -E '^(true|false)$'

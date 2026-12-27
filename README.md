@@ -135,6 +135,32 @@ saydraw orders.mmd --style "#005f73 round dark large"   # a style from a colour 
 
 We tried it with 584 real Mermaid diagrams from the README files of npm packages. [See them all](https://thomasrohde.github.io/saydraw/real/), also the ones with a problem, and [read the method](test/real/README.md). The other three are newer: of 84 PlantUML, Graphviz and D2 texts that Saydraw had not seen, and that their own programs accept, 76 came out complete at the first try, and 80 do now. [All the words for a style](docs/STYLES.md#write-your-taste) are in the style guide.
 
+## Show what changed
+
+```sh
+saydraw diff payments-old.dd payments.dd      # writes payments-diff.svg, and lists the changes
+```
+
+![The Payments drawing, with a new fraud check and a new bank in green, the removed ledger in red, and the changed service in yellow.](docs/diff/payments-diff.svg)
+
+The program compares the meaning, not the lines, so a comment or a different order of the boxes is no change. It draws the changes in 14 types with boxes and arrows, such as `architecture`, `sequence`, `flowchart`, `swimlane` and `er`. For the other types it lists the changes. `saydraw help diff` tells more.
+
+To see this in each pull request, let the GitHub Action write it in a comment. It writes the same comment again after each commit:
+
+```yaml
+name: Changed diagrams
+on: [pull_request]
+permissions: { contents: write, pull-requests: write }
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ThomasRohde/saydraw@main
+        with: { mode: diff }
+```
+
+`files` and `style` work as [below](#keep-the-drawings-up-to-date). If `style` is a file, use `actions/checkout` first. The pictures are in a branch with the name `saydraw-diff`, because a comment on GitHub cannot contain an SVG. GitHub does not let a pull request from a fork write a comment: then the list of the changes is in the summary of the run.
+
 ## Draw many files
 
 ```sh
@@ -188,7 +214,7 @@ The help has levels, so that the agent reads only what it needs:
 | `saydraw help types` | One line for each diagram type |
 | `saydraw help sequence` | The lines, the limits and an example of one type |
 | `saydraw example sequence` | Only the example, to start a file |
-| `saydraw help language`, `icons`, `styles`, `markdown`, `json` | More about one subject |
+| `saydraw help language`, `icons`, `styles`, `markdown`, `diff`, `json` | More about one subject |
 | `saydraw help all` | All the pages. This is long. |
 
 Each error names the help page that applies. `--json` gives the result as one JSON object, and `saydraw help json` describes it.
@@ -223,6 +249,8 @@ else console.log(result.errors); // [{ line, msg }]
 ```
 
 `style` can also be a small change, as in a [style file](docs/STYLES.md): `{ extends: 'signal', palette: { accent: '#005f73' } }`.
+
+`compare(oldText, newText, { style: 'signal' })` gives `differences`, and a `drawing` with the same `svg`, `html` and `pptx()`.
 
 Two more functions need Node and do not work in a browser. `embedFonts(result.svg).text` from `saydraw/fonts` puts the fonts in the drawing. `await toPng(result.svg)` from `saydraw/png` makes a picture, if `@resvg/resvg-js` is installed.
 

@@ -65,6 +65,8 @@
     "REMOVED": "FJERNET",
     "MOVED": "FLYTTET",
     "CHANGED": "ÆNDRET",
+    "{title}: what changed": "{title}: det er ændret",
+    "Added": "Tilføjet",
     "Arrow": "Pil",
     "Removed arrow": "Fjernet pil",
     "Added arrow": "Tilføjet pil",

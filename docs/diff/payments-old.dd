@@ -1,0 +1,9 @@
+architecture "Payments"
+about "A web client pays through one service."
+
+input web "Web client"
+service pay "Payment service" focal
+store db "Ledger" "postgres"
+
+web -> pay "HTTPS"
+pay -> db "WRITE"
