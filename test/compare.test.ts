@@ -38,6 +38,12 @@ test('an arrow of a removed group, if its boxes are now in a different group', (
 test('the order of the lines is a change if it has a meaning', () => {
   const p = 'arc-diagram "P"\nabout "x"\n', a = 'package a "A"\n', b = 'package b "B"\n', c = 'package c "C"\na -> c\nb -> c\n'; assert.deepEqual(texts(p + a + b + c, p + b + a + c), ['changed order: the lines have a different order']);
 });
+test('ids, not names, tell which item a line means', () => {
+  const g = 'graph "G"\nabout "x"\nbox a "Same"\nbox b "Same"\nbox c "End"\na -> c\nb -> c\n'; assert.deepEqual(texts(g + 'main a -> c\n', g + 'main b -> c\n'), ['changed main: was a -> c, now b -> c']);
+  const { text } = examples.find(e => check(e.text).model.type === 'raci')!; assert.deepEqual(texts(text, text.replace(/\bbuyer\b/g, 'purchasing')), []);
+  for (const e of [...examples, ...cases]) { const { model, errors } = check(e.text), id = !errors.length && model.items.find(x => x.id && !/^(x|to|at|from)$/.test(x.id) && !new RegExp(`"[^"\\n]*\\b${x.id}\\b`).test(e.text))?.id; if (!id) continue;
+    const t = e.text.replace(new RegExp(`(?<![\\w"-])${id}(?![\\w"-])`, 'g'), 'zz9'); if (!check(t).errors.length) assert.deepEqual(texts(e.text, t).filter(x => !x.includes('zz9')), [], e.name); }
+});
 test('two types, and errors on each side', () => {
   const s = 'sequence "S"\nabout "x"\nservice a "A"\nservice b "B"\na -> b "GO"\n', two = compare(A, s), bad = compare(A.replace('service web', 'servic web'), A), worse = compare(A, A + 'x -> y\n');
   assert.ok(!two.ok && two.types?.join() === 'architecture,sequence'); assert.ok(!bad.ok && bad.old[0].line === 3 && !bad.now.length); assert.ok(!worse.ok && !worse.old.length && worse.now[0].line === 8);

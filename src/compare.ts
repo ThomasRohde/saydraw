@@ -44,8 +44,6 @@ export function compareModels(old: Model, now: Model): Comparison {
   // A block with a new name still has most of its lines.
   const shared = (a: Item, b: Item) => a.children.filter(c => c.id ? pair.get(c)?.parent === b : b.children.some(d => !d.id && d.kind === c.kind && same(d.args[0], c.args[0]))).length;
   for (const a of free()) if (containers.has(a.kind)) { const [best] = open(b => place(b) === place(a)).map(b => ({ b, n: shared(a, b) })).sort((p, q) => q.n - p.n); const all = best ? Math.max(a.children.length, best.b.children.length) : 0; if (best && (a.id ? best.n > 1 && best.n * 3 >= all * 2 : best.n > 0 && best.n * 2 >= all)) join(a, best.b); }
-  for (const a of free()) if (!a.id && !containers.has(a.kind)) { const near = open(b => b.kind === a.kind && inside(a, b)), b = near.find(b => same(b.args, a.args)) ?? near.find(b => same(b.args[0], a.args[0])); if (b) join(a, b); }
-  for (const a of free()) if (!a.id && a.kind === 'more') { const b = open(b => b.kind === 'more' && inside(a, b))[0]; if (b) join(a, b); }
 
   // ---- the ids of the old text, as ids of the new one
   const ids = new Map<string, string>(), known = new Set(B.flatMap(b => b.id ?? [])); for (const a of A) if (a.id) { const b = pair.get(a); let id = b?.id ?? a.id; if (!b) while (known.has(id)) id += '~'; known.add(id); ids.set(a.id, id); }
@@ -54,6 +52,10 @@ export function compareModels(old: Model, now: Model): Comparison {
   const atoms = (form: string, isLink = false) => { const p = pattern(form, isLink), plain = (a: string) => a.replace('?', '').split('=')[0].split('@')[0]; return { args: p.first.map(plain).filter(a => a !== 'id'), props: new Map([...p.need, ...p.may].map(([k, v]) => [k, v.map(plain)])) }; };
   const renamed = (x: Part, form: string, isLink = false): Part => { const p = atoms(form, isLink), one = (a: string | undefined, v: any) => a === 'ref' ? v && idOf(v) : a === 'refs' ? v.map(idOf) : v;
     return { args: x.args.map((v, i) => one(p.args[i], v)), props: Object.fromEntries(Object.entries(x.props).map(([k, v]) => { const a = p.props.get(k); return [k, k === 'references' ? [idOf(v[0]), v[1]] : a?.length === 1 ? one(a[0], v) : v]; })), flags: x.flags }; };
+
+  // A line without an id can name other items, so it needs their new ids.
+  for (const a of free()) if (!a.id && !containers.has(a.kind)) { const near = open(b => b.kind === a.kind && inside(a, b)), { args } = renamed(a, formOf(a).p), b = near.find(b => same(b.args, args)) ?? near.find(b => same(b.args[0], args[0])); if (b) join(a, b); }
+  for (const a of free()) if (!a.id && a.kind === 'more') { const b = open(b => b.kind === 'more' && inside(a, b))[0]; if (b) join(a, b); }
 
   // ---- what is different in one part
   const nameOf = (x: Item) => x.kind === 'note' && timed ? quote(x.args[1]) : typeof x.args[0] === 'string' ? `"${x.args[0]}"` : x.id ?? (x.args.filter(a => a != null).map(quote).join(' ') || (x.props.at ? `at ${[x.props.at].flat().join(' ')}` : 'without a name')), full = (x: Item) => `${nameOf(x)}${x.parent && !x.id && !containers.has(x.kind) ? ` in ${nameOf(x.parent)}` : ''}`;
@@ -155,7 +157,9 @@ export function compareModels(old: Model, now: Model): Comparison {
   // ---- the rest of the text
   const head = (kind: string, a: string | undefined, b: string | undefined) => { if ((a ?? '') !== (b ?? '')) tell('changed', kind, '', [turn(a || undefined, b || undefined)], {}, false); };
   head('title', old.title, now.title); head('about', old.about, now.about); head('source', old.source, now.source);
-  for (const kind of ['main', 'rank'] as const) { const show = (m: Model, map: (id: string) => string) => m.hints.filter(h => h.kind === kind).map(h => h.ids.map(x => named(map(x))).join(kind === 'main' ? ' -> ' : ' ')).join('; '), a = show(old, idOf), b = show(now, x => x); if (a !== b) tell('changed', kind, '', [`was ${a || 'nothing'}, now ${b || 'nothing'}`], {}, false); }
+  for (const kind of ['main', 'rank'] as const) { const list = (m: Model, map: (id: string) => string) => m.hints.filter(h => h.kind === kind).map(h => h.ids.map(map)), show = (l: string[][], name: (id: string) => string) => l.map(ids => ids.map(name).join(kind === 'main' ? ' -> ' : ' ')).join('; ') || 'nothing', a = list(old, idOf), b = list(now, x => x);
+    // Two items can have the same name. Then only the ids tell what changed.
+    if (!same(a, b)) { const name = show(a, named) === show(b, named) ? (x: string) => x : named; tell('changed', kind, '', [`was ${show(a, name)}, now ${show(b, name)}`], {}, false); } }
   // The order of the lines has a meaning in most types, but not for the boxes of a graph.
   const ordered = (x: Item) => timed || T.family !== 'Boxes and arrows' || ['arc-diagram', 'loop', 'medallion', 'railroad'].includes(now.type) || ['lane', 'stage', 'phase', 'station'].includes(x.kind), told = new Set<string>();
   for (const parent of [null, ...B.filter(b => b.children.length)]) { const list = B.filter(b => b.parent === parent && ordered(b) && pair.size && back.has(b) && inside(back.get(b)!, b)).map(b => A.indexOf(back.get(b)!)); if (!list.some((v, i) => i && v < list[i - 1])) continue; const name = parent ? `in ${nameOf(parent)}` : ''; if (!told.has(name)) { told.add(name); tell('changed', 'order', name, ['the lines have a different order'], {}, false); } }
