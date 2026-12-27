@@ -1,11 +1,12 @@
 // Reads a diagram file and checks it against grammar.ts. It does not draw.
 import { address, range, type Range } from './address.ts';
 import { conflicts, isRange } from './cases.ts';
+import type { Change } from '../scene.ts';
 import { ALIASES, iconGroups, iconName } from '../icons.ts';
 import { soft, TYPES, type Soft, type Type } from './grammar.ts';
 
 type Tok = { k: 'text' | 'num' | 'date' | 'word' | 'arrow'; v: string };
-export type Item = { kind: string; line: number; id?: string; args: any[]; props: Record<string, any>; flags: Set<string>; parent: Item | null; children: Item[]; depth: number };
+export type Item = { kind: string; line: number; id?: string; args: any[]; props: Record<string, any>; flags: Set<string>; parent: Item | null; children: Item[]; depth: number; /** Only in a model with two versions: see compare.ts. */ change?: Change };
 export type Link = Omit<Item, 'kind' | 'id' | 'children' | 'depth'> & { from: string; to: string };
 export type Hint = { kind: 'main' | 'rank'; ids: string[]; line: number };
 export type Model = { type: string; title: string; about: string; /** Where the facts come from. */ source?: string; items: Item[]; links: Link[]; hints: Hint[] };

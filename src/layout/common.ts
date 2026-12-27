@@ -1,6 +1,6 @@
 // Parts that all layouts use.
-import type { Item, Model } from '../language/check.ts';
-import { move, near, snap, type AreaRole, type Box, type BoxRole, type Data, type LineRole, type Mark, type Pt, type Scene, type TextRole } from '../scene.ts';
+import type { Item, Link, Model } from '../language/check.ts';
+import { move, near, snap, type AreaRole, type Box, type BoxRole, type Change, type Data, type LineRole, type Mark, type Pt, type Scene, type TextRole } from '../scene.ts';
 import { lineHeight, subText, tagSize, textLength, textWidth, wrap, type Style } from '../style.ts';
 import { ball, symbol } from './symbol.ts';
 import { word } from '../words.ts';
@@ -29,6 +29,14 @@ export const month = (s: Style, m: number) => word(s, MONTHS[m]);
 /** A day of a year, such as 4 Jan. */
 export const dayMonth = (s: Style, d: Date) => word(s, '{day} {month}', d.getUTCDate(), month(s, d.getUTCMonth()));
 export const DATES = { day: (s: string) => Date.parse(s + 'T00:00:00Z') / DAY, of: (d: number) => new Date(d * DAY), first: (y: number, m: number) => Date.UTC(y, m, 1) / DAY };
+/** Gives the marks of an item or an arrow its change, in a drawing of two versions. */
+export const tint = <M extends Mark>(x: { change?: Change }, m: M): M => !x.change ? m : m.t === 'group' ? { ...m, marks: m.marks.map(q => tint(x, q)) } : { ...m, change: x.change };
+/** The coloured area behind a row of a table that is new, removed or different. */
+export const rowMark = (x: { change?: Change }, b: Box): Mark[] => x.change ? [{ t: 'area', role: 'wash', change: x.change, path: [['M', b.x, b.y], ['L', b.x + b.w, b.y], ['L', b.x + b.w, b.y + b.h], ['L', b.x, b.y + b.h], ['Z']] }] : [];
+/** The space before the text of a row in a table. A drawing of two versions needs more, for the signs. */
+export const padOf = (m: Model) => m.items.some(x => x.change) ? 20 : 12;
+/** An arrow that goes against the direction of the drawing. */
+export const goesBack = (l: Link) => l.flags.has('return') || !!l.props.pair;
 export const isFocal = (x: { flags: Set<string> }) => x.flags.has('focal');
 /** The second text of an item, with the reason of its focus on a new line. For a box that has space for the two. */
 export const detail = (x: Item): string => [x.args[1], x.props.why].filter(Boolean).join('\n');
@@ -44,7 +52,7 @@ export const kindTag = (s: Style, kind: string) => s.node.tags ? word(s, KINDS[k
 
 /** Wide boxes below a drawing, for the services that all its parts use. */
 export function bands(style: Style, list: Item[], x: number, y: number, w: number): { marks: Mark[]; h: number } {
-  const h = 48, marks = list.map((b, i): Mark => ({ t: 'box', role: 'band', box: { x, y: y + 16 + i * (h + 8), w, h }, name: [b.args[0]], sub: b.args[1] ? [b.args[1]] : [], icon: b.props.icon }));
+  const h = 48, marks = list.map((b, i): Mark => ({ t: 'box', role: 'band', box: { x, y: y + 16 + i * (h + 8), w, h }, name: [b.args[0]], sub: b.args[1] ? [b.args[1]] : [], icon: b.props.icon, change: b.change }));
   return { marks, h: list.length ? 16 + list.length * (h + 8) - 8 : 0 };
 }
 

@@ -1,7 +1,7 @@
 // Makes SVG and HTML from a scene and a style. pptx.ts makes PowerPoint from the same parts.
 import type { AreaMark, Box, BoxMark, CircleMark, Data, LineMark, Mark, Path, Pt, Scene, TextMark } from './scene.ts';
 import { icon } from './icons.ts';
-import { areaLook, boxLook, color, iconRoom, lineHeight, lineLook, tagSize, textInk, upper, textMiddle, type BoxLook, type Style } from './style.ts';
+import { areaLook, color, iconRoom, lineHeight, lineLook, nodeLook, tagSize, textInk, upper, textMiddle, type BoxLook, type Style } from './style.ts';
 
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n = (v: number) => String(Math.round(v * 100) / 100);
@@ -61,7 +61,7 @@ export function toSvg(scene: Scene, style: Style, meta: Meta, embed = true): str
   };
 
   const box = (m: BoxMark) => {
-    const look = m.area ? { ...style.boxes.bar, fill: areaLook(style, { role: m.area.area, focal: m.area.focal, tone: m.area.tone, series: m.area.series }).fill, stroke: 'none' } : boxLook(style, m.role, m.focal, m.optional, m.level), b = m.box;
+    const look = m.area ? { ...style.boxes.bar, fill: areaLook(style, { role: m.area.area, focal: m.area.focal, tone: m.area.tone, series: m.area.series }).fill, stroke: 'none' } : nodeLook(style, m), b = m.box;
     const radius = Math.min(look.radius ?? style.shape.radius, b.w / 2, b.h / 4);
     let s = shape(b, look, radius, data(m.data), hides(m), m.upper);
     if (m.name) {
@@ -78,7 +78,7 @@ export function toSvg(scene: Scene, style: Style, meta: Meta, embed = true): str
   };
 
   const line = (m: LineMark) => {
-    const look = lineLook(style, m.role, m.focal), w = look.width ?? 1, stroke = c(look.stroke), p = m.points;
+    const look = lineLook(style, m.role, m.focal, m.change), w = look.width ?? 1, stroke = c(look.stroke), p = m.points;
     const at = attrs({ class: m.spoke ? 'spoke' : undefined, stroke, 'stroke-width': w, 'stroke-dasharray': look.dash, 'marker-end': m.arrow ? `url(#${head(stroke, m.head === 'circle' ? 'circle' : look.arrow ?? 'filled', w)})` : undefined, 'marker-start': m.head === 'both' ? `url(#${start(head(stroke, look.arrow ?? 'filled', w))})` : undefined }) + data(m.data);
     if (m.arc) { out.push(`<path d="M ${n(p[0].x)},${n(p[0].y)} A ${n(m.arc.rx)},${n(m.arc.ry)} 0 0 ${m.arc.back ? 0 : 1} ${n(p[1].x)},${n(p[1].y)}" fill="none"${at}/>`); return; }
     // The checker of architecture-delta reads the arrows from paths.

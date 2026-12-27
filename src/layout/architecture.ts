@@ -1,7 +1,7 @@
 import type { Item, Model } from '../language/check.ts';
 import type { Box, BoxRole, Data, LineRole, Mark } from '../scene.ts';
 import { nodeSize, type Style } from '../style.ts';
-import { isFocal, items, KINDS, kindTag, labelMark, within, type Drawing, type LegendEntry } from './common.ts';
+import { tint, isFocal, items, KINDS, kindTag, labelMark, within, type Drawing, type LegendEntry } from './common.ts';
 import { fitTitles, layoutPage, titleMarks, type Graph } from './graph.ts';
 import { word } from '../words.ts';
 
@@ -30,15 +30,15 @@ export function architecture(m: Model, style: Style): Drawing {
   const p = fitTitles(g, style, g => layoutPage(g, style)), marks: Mark[] = [], contained = areas.some(a => a.kind !== 'zone'), scope = (a: Item) => a.id ?? `scope-${areas.indexOf(a) + 1}`;
   const parent = (x: Item): Data => x.parent ? { parent: scope(x.parent) } : {};
   areas.forEach((a, i) => { const data: Data | undefined = a.kind === 'zone' ? undefined : { role: 'bounds', 'scope-id': scope(a), 'scope-kind': a.kind === 'admin' ? 'admin' : 'traffic', ...parent(a) };
-    marks.push({ t: 'box', role: a.kind as BoxRole, box: p.groups[i], data }, ...titleMarks(style, g.groups[i], p.groups[i])); });
+    marks.push({ t: 'box', role: a.kind as BoxRole, box: p.groups[i], data, change: a.change }, ...titleMarks(style, g.groups[i], p.groups[i]).map(q => tint(a, q))); });
   const role = (l: { flags: Set<string> }): LineRole => l.flags.has('return') ? 'return' : l.flags.has('async') ? 'async' : 'flow';
-  m.links.filter(l => l.flags.has('peering')).forEach((l, i) => { const q = p.peerings[i]; if (q) marks.push({ t: 'line', role: 'peering', points: q.line, focal: isFocal(l), data: { peering: `${l.from}-${l.to}`, from: l.from, to: l.to } }); });
-  g.edges.forEach((_, i) => { const l = arrows[i]; marks.push({ t: 'line', role: l ? role(l) : 'private', points: p.paths[i], hops: p.hops[i], arrow: true, focal: l && isFocal(l) }); });
+  m.links.filter(l => l.flags.has('peering')).forEach((l, i) => { const q = p.peerings[i]; if (q) marks.push({ t: 'line', role: 'peering', points: q.line, focal: isFocal(l), change: l.change, data: { peering: `${l.from}-${l.to}`, from: l.from, to: l.to } }); });
+  g.edges.forEach((_, i) => { const l = arrows[i]; marks.push({ t: 'line', role: l ? role(l) : 'private', points: p.paths[i], hops: p.hops[i], arrow: true, focal: l && isFocal(l), change: l ? l.change : endpoints[i - arrows.length].change }); });
   const on = (b: Box) => areas.filter((_, k) => within(b, p.groups[k])).map(a => a.kind as BoxRole);
-  arrows.forEach((l, i) => { const b = p.labels[i]; if (b) marks.push(labelMark(style, 'label', l.args[0], b, isFocal(l), on(b))); });
-  m.links.filter(l => l.flags.has('peering')).forEach((l, i) => { const b = p.peerings[i]?.label; if (b) marks.push(labelMark(style, 'label', l.args[0], b, isFocal(l), on(b))); });
+  arrows.forEach((l, i) => { const b = p.labels[i]; if (b) marks.push(tint(l, labelMark(style, 'label', l.args[0], b, isFocal(l), on(b)))); });
+  m.links.filter(l => l.flags.has('peering')).forEach((l, i) => { const b = p.peerings[i]?.label; if (b) marks.push(tint(l, labelMark(style, 'label', l.args[0], b, isFocal(l), on(b)))); });
   nodes.forEach((x, i) => { const kind = x.kind === 'managed' || x.kind === 'endpoint' ? x.kind : 'compute';
-    marks.push({ t: 'box', role: x.kind as BoxRole, box: p.nodes[i], name: sizes[i].name, sub: sizes[i].sub, tag: kindTag(style, x.kind), icon: x.props.icon, focal: isFocal(x), optional: x.flags.has('optional'),
+    marks.push({ t: 'box', role: x.kind as BoxRole, box: p.nodes[i], name: sizes[i].name, sub: sizes[i].sub, tag: kindTag(style, x.kind), icon: x.props.icon, focal: isFocal(x), change: x.change, optional: x.flags.has('optional'),
       ...(contained ? { data: { role: 'bounds' }, group: { 'node-id': x.id!, kind, ...parent(x), ...(x.kind === 'endpoint' ? { target: x.props.for } : {}) } } : {}) }); });
 
   const legend: LegendEntry[] = [], plain = nodes.filter(x => !isFocal(x) && !x.flags.has('optional')), used = (k: string) => arrows.some(l => !isFocal(l) && role(l) === k);

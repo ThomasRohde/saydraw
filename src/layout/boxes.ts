@@ -2,7 +2,7 @@
 import type { Item, Model } from '../language/check.ts';
 import type { BoxRole, LineRole, Mark, Pt } from '../scene.ts';
 import { nodeSize, type Style } from '../style.ts';
-import { isFocal, items, KINDS, kindTag, labelMark, type Drawing, type LegendEntry } from './common.ts';
+import { tint, isFocal, items, KINDS, kindTag, labelMark, type Drawing, type LegendEntry } from './common.ts';
 import { acyclic, fitTitles, layoutPage, titleMarks, type Graph } from './graph.ts';
 import { diamond, points } from './flowchart.ts';
 import { word } from '../words.ts';
@@ -35,10 +35,10 @@ export function boxes(m: Model, style: Style): Drawing {
   m.links.forEach((l, i) => { const at = index.get(l.from); if (l.from !== l.to || at === undefined || nodes[at].kind !== 'decision') return; const b = p.nodes[at], down = (q: Pt): Pt => ({ x: q.x, y: Math.round(b.y + b.h / 2 * Math.abs(q.x - b.x - b.w / 2) / (b.w / 2)) }); p.paths[i] = [down(p.paths[i][0]), ...p.paths[i].slice(1, -1), down(p.paths[i].at(-1)!)]; });
   const marks: Mark[] = [], legend: LegendEntry[] = [];
   // The outer groups are below the inner ones.
-  groups.forEach((a, i) => marks.push({ t: 'box', role: 'zone', box: p.groups[i] })); groups.forEach((a, i) => marks.push(...titleMarks(style, g.groups[i], p.groups[i])));
-  m.links.forEach((l, i) => marks.push({ t: 'line', role: role(l), points: p.paths[i], hops: p.hops[i], arrow: !l.flags.has('line'), head: l.flags.has('both') ? 'both' : undefined, focal: isFocal(l) }));
-  m.links.forEach((l, i) => { const b = p.labels[i]; if (b) marks.push(labelMark(style, 'label', l.args[0], b, isFocal(l))); });
-  nodes.forEach((x, i) => marks.push({ t: 'box', role: ROLE[x.kind] ?? x.kind as BoxRole, box: p.nodes[i], name: own[i].name, sub: own[i].sub, parts: own[i].parts, tag: tag(x), icon: x.props.icon, focal: isFocal(x) }));
+  groups.forEach((a, i) => marks.push({ t: 'box', role: 'zone', box: p.groups[i], change: a.change })); groups.forEach((a, i) => marks.push(...titleMarks(style, g.groups[i], p.groups[i]).map(q => tint(a, q))));
+  m.links.forEach((l, i) => marks.push({ t: 'line', role: role(l), points: p.paths[i], hops: p.hops[i], arrow: !l.flags.has('line'), head: l.flags.has('both') ? 'both' : undefined, focal: isFocal(l), change: l.change }));
+  m.links.forEach((l, i) => { const b = p.labels[i]; if (b) marks.push(tint(l, labelMark(style, 'label', l.args[0], b, isFocal(l)))); });
+  nodes.forEach((x, i) => marks.push({ t: 'box', role: ROLE[x.kind] ?? x.kind as BoxRole, box: p.nodes[i], name: own[i].name, sub: own[i].sub, parts: own[i].parts, tag: tag(x), icon: x.props.icon, focal: isFocal(x), change: x.change }));
   if (nodes.some(isFocal)) legend.push({ box: 'step', focal: true, text: word(style, 'Most important') }); else if (m.links.some(isFocal)) legend.push({ line: 'flow', focal: true, text: word(style, 'Most important') });
   if (!style.node.tags) for (const [k, [, text]] of Object.entries(KINDS)) if (nodes.some(x => x.kind === k && !isFocal(x))) legend.push({ box: k as BoxRole, text: word(style, text) });
   if (m.links.some(l => role(l) === 'strong')) legend.push({ line: 'strong', text: word(style, 'Strong link') }); if (m.links.some(l => role(l) === 'async' && !isFocal(l))) legend.push({ line: 'async', text: word(style, 'Weak link') });

@@ -2,7 +2,7 @@
 import { near, overlaps, snap, type Box, type LineRole, type Mark, type Pt } from '../scene.ts';
 import type { Model } from '../language/check.ts';
 import { lineHeight, textWidth, wrap, type Style } from '../style.ts';
-import { isFocal, labelBox, labelMark, labelSize, textMark, type LegendEntry } from './common.ts';
+import { tint, isFocal, labelBox, labelMark, labelSize, textMark, type LegendEntry } from './common.ts';
 import { placeLabels } from './labels.ts';
 import { place, type Cells, type Problem } from './place.ts';
 import { crossings, ports, route, type Port } from './route.ts';
@@ -238,7 +238,7 @@ export const titleMarks = (style: Style, q: GraphGroup, b: Box): Mark[] => (q.li
 const role = (f: Set<string>): LineRole => f.has('return') ? 'return' : f.has('async') ? 'async' : f.has('manual') ? 'manual' : 'flow';
 /** The arrows of a type with the usual words `async`, `return` and `focal`, and their labels. */
 export function arrowMarks(style: Style, links: Model['links'], p: Placed): Mark[] {
-  return [...links.map((l, i): Mark => ({ t: 'line', role: role(l.flags), points: p.paths[i], hops: p.hops[i], arrow: true, focal: isFocal(l) })), ...links.flatMap((l, i) => { const b = p.labels[i]; return b ? [labelMark(style, 'label', l.args[0], b, isFocal(l))] : []; })];
+  return [...links.map((l, i): Mark => ({ t: 'line', role: role(l.flags), points: p.paths[i], hops: p.hops[i], arrow: true, focal: isFocal(l), change: l.change })), ...links.flatMap((l, i) => { const b = p.labels[i]; return b ? [tint(l, labelMark(style, 'label', l.args[0], b, isFocal(l)))] : []; })];
 }
 /** The lines of the legend for these arrows. `box`: a box in the legend explains the focal colour. */
 export function arrowLegend(style: Style, links: Model['links'], box: boolean, text: { return?: string; async?: string } = {}): LegendEntry[] {

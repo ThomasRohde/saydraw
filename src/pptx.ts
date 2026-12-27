@@ -4,7 +4,7 @@
 import { chevron, corners, hides, lead, tagLook, type Meta } from './paint.ts';
 import { arcPath, unshift } from './scene.ts';
 import type { Box, BoxMark, CircleMark, LineMark, Mark, Path, Pt, Scene, TextMark, TextRole } from './scene.ts';
-import { areaLook, boxLook, color, lineLook, solid, textInk, textMiddle, textWidth, upper, type BoxLook, type Palette, type Style } from './style.ts';
+import { areaLook, color, lineLook, nodeLook, solid, textInk, textMiddle, textWidth, upper, type BoxLook, type Palette, type Style } from './style.ts';
 import { zip } from './zip.ts';
 
 const EMU = 9525, PT = 0.75;                                                      // one px in EMU, and in points
@@ -106,7 +106,7 @@ const TITLE_ID = 2, words = (role: string) => role.replace(/[A-Z]/g, c => ' ' + 
 function arrange(marks: Mark[], style: Style): Unit[] {
   let id = TITLE_ID; const area = (m: Mark) => extent(m, style);
   /** The icon of a node, and the small boxes at its top: its kind and a short value. */
-  const extras = (m: BoxMark): Unit[] => { const sign = lead(style, m).icon, node = boxLook(style, m.role, m.focal, m.optional), ink = node.name ?? style.text.name.color, look = tagLook(style, m, node);
+  const extras = (m: BoxMark): Unit[] => { const sign = lead(style, m).icon, node = nodeLook(style, m), ink = node.name ?? style.text.name.color, look = tagLook(style, m, node);
     return [...(sign ? [{ id: ++id, name: `Icon ${m.icon}`, mark: { t: 'area' as const, role: 'dot' as const, path: sign.path }, texts: [], look: sign.solid ? { fill: ink, stroke: 'none' } : { fill: 'none', stroke: ink, width: sign.width, round: true } }] : []), ...corners(style, m).map(({ text, box }): Unit => ({ id: ++id, name: text === m.tag ? 'Kind' : 'Value', mark: { t: 'box', role: 'chip', box }, look,
       texts: [{ t: 'text', role: 'chip', text, at: { x: box.x + box.w / 2, y: box.y + box.h / 2 + style.text.chip.size * 0.35 }, anchor: 'middle' }] }))]; };
   const walk = (list: Mark[]): Unit[] => {
@@ -156,7 +156,7 @@ function shapes(scene: Scene, style: Style): string {
   const textColor = (m: TextMark) => textInk(style, m) ?? style.text[m.role].color;
 
   const box = (u: Unit, m: BoxMark, texts: TextMark[], special?: BoxLook) => {
-    const look = special ?? (m.area ? { ...style.boxes.bar, fill: areaLook(style, { ...m.area, role: m.area.area }).fill, stroke: 'none' } : boxLook(style, m.role, m.focal, m.optional, m.level)), covers = hides(m) && (look.fill === 'none' || look.fill.includes('@'));
+    const look = special ?? (m.area ? { ...style.boxes.bar, fill: areaLook(style, { ...m.area, role: m.area.area }).fill, stroke: 'none' } : nodeLook(style, m)), covers = hides(m) && (look.fill === 'none' || look.fill.includes('@'));
     // Nothing must show through a node. Thus a light tint becomes one solid colour, and the text on it keeps its own colour in all themes.
     const tint = covers && look.fill !== 'none' ? solid(style, look.fill, paper) : null, ink = (ref: string) => tint ? hex(solid(style, ref, tint)) : fill(style, ref);
     const { pad } = style.node, { start, room, down = 0 } = lead(style, m), side = start ? 'l' : 'ctr', paint = place(onSlide(m.box)) + outline(m.box, look, style, m.upper) + (tint ? hex(tint) : fill(style, covers ? 'paper' : look.fill)) + stroke(look);
@@ -169,7 +169,7 @@ function shapes(scene: Scene, style: Style): string {
   const units = arrange(marks, style), flat = (list: Unit[]): Unit[] => list.flatMap(u => 'units' in u ? flat(u.units) : [u]);
   const nodes = flat(units).flatMap(u => {
     if ('units' in u) return []; const m = u.mark; if (m.t === 'circle') return [{ ...u, box: round(m), kind: 'circle' }];
-    return m.t === 'box' && (m.name || ['table', 'process', 'sink'].includes(m.role)) ? [{ ...u, box: m.box, kind: boxLook(style, m.role, m.focal, m.optional).shape ?? 'rect' }] : [];
+    return m.t === 'box' && (m.name || ['table', 'process', 'sink'].includes(m.role)) ? [{ ...u, box: m.box, kind: nodeLook(style, m).shape ?? 'rect' }] : [];
   });
   /** The node that the end of an arrow touches, and the connection point on that side. */
   const attached = (p: Pt, next: Pt) => {
@@ -181,7 +181,7 @@ function shapes(scene: Scene, style: Style): string {
     return null;
   };
   const line = (u: Unit, m: LineMark) => {
-    const look = lineLook(style, m.role, m.focal), c = m.arc ? null : connector(m.points.map(at));
+    const look = lineLook(style, m.role, m.focal, m.change), c = m.arc ? null : connector(m.points.map(at));
     // PowerPoint has only three sizes of arrowhead: 2, 3 and 5 times the width of the line, and a thin line counts as 2 points.
     const length = style.shape.head * s * PT / Math.max(2, (look.width ?? 1) * s * PT), [w, len] = length < 2.5 ? ['sm', 'sm'] : length < 4 ? ['med', 'med'] : ['med', 'lg'];
     const head = (tag: string, kind = look.arrow === 'open' ? 'arrow' : 'triangle') => `<a:${tag} type="${kind}" w="${kind === 'oval' ? len : w}" len="${len}"/>`, pen = stroke(look, (m.head === 'both' ? head('headEnd') : '') + (m.arrow ? head('tailEnd', m.head === 'circle' ? 'oval' : undefined) : ''));

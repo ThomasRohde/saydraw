@@ -1,5 +1,14 @@
 # Changes
 
+## 1.4.0
+
+This version shows what changed between two versions of a diagram.
+
+- **`saydraw diff old.dd new.dd`** draws the two versions in one picture: new parts are green with +, removed parts are red with -, and different parts are yellow with a dot. It also lists the changes, and `--json` gives the list to a program. It draws 14 types: architecture, graph, flowchart, state, swimlane, dependency, it-state, high-level, process, data-flow, sequence, er, db-schema and uml-class. For the other types it lists the changes. It also compares two Markdown files, and two files in Mermaid, PlantUML, Graphviz or D2. See `saydraw help diff`.
+- **GitHub Action**: `mode: diff` writes a comment in a pull request with these pictures. See the README.
+- **Styles** have three new colours, in `change`. A style without them gets the usual ones.
+- **Library**: `compare(old, now, options)` gives the list and the drawing.
+
 ## 1.3.3
 
 This version corrects the faults that a second test from the outside found.

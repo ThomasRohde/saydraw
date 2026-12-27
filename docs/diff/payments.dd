@@ -1,0 +1,11 @@
+architecture "Payments"
+about "A web client pays through one service."
+
+input web "Web client"
+service pay "Payment service" "v2" focal
+service risk "Fraud check"
+external bank "Bank"
+
+web -> pay "HTTPS"
+pay -> risk "SCORE"
+pay -> bank "CHARGE"

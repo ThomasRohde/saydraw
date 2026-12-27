@@ -1,7 +1,7 @@
 import type { Item, Link, Model } from '../language/check.ts';
 import { snap, near, type Box, type BoxRole, type LineRole, type Mark } from '../scene.ts';
 import { lineHeight, nodeSize, textWidth, wrap, type Style } from '../style.ts';
-import { isFocal, items, KINDS, kindTag, labelBox, labelMark, labelSize, middle, textMark, within, type Drawing, type LegendEntry } from './common.ts';
+import { tint, isFocal, items, KINDS, kindTag, labelBox, labelMark, labelSize, middle, textMark, within, type Drawing, type LegendEntry } from './common.ts';
 import { word } from '../words.ts';
 
 const BLOCKS = ['alt', 'else', 'opt', 'loop', 'par', 'and'];
@@ -69,28 +69,28 @@ export function sequence(m: Model, style: Style): Drawing {
   // A block is wider than the blocks in it.
   for (const f of [...frames].reverse()) for (const q of frames) if (q !== f && under(q.block.parent, f)) { const x1 = Math.min(f.box.x, q.box.x - 12), x2 = Math.max(f.box.x + f.box.w, q.box.x + q.box.w + 12); f.box.x = x1; f.box.w = x2 - x1; left = Math.min(left, x1); right = Math.max(right, x2); }
   for (const f of frames) {
-    marks.push({ t: 'box', role: 'fragment', box: f.box }); }
+    marks.push({ t: 'box', role: 'fragment', box: f.box, change: f.block.change }); }
   who.forEach((_, i) => marks.push({ t: 'line', role: 'lifeline', points: [{ x: x[i], y: h }, { x: x[i], y: end }] }));
   // A note is on top of the line of an item, so the bar there has two parts.
   for (const b of bars) { const at = x[b.who] - 4 + b.shift; let parts = [[b.y1, b.y2]]; for (const { box: n } of noted) if (n.x < at + 8 && n.x + n.w > at) parts = parts.flatMap(([a, z]) => n.y >= z || n.y + n.h <= a ? [[a, z]] : [[a, n.y], [n.y + n.h, z]].filter(([p, q]) => q - p > 2));
     for (const [a, z] of parts) marks.push({ t: 'box', role: 'activation', box: { x: at, y: a, w: 8, h: z - a } }); }
-  for (const f of frames) { const word = f.block.kind.toUpperCase(), op = labelSize(style, 'guard', word).w + 8, top = f.box.y, guard = (b: Item, y: number, gx: number) => { const t = `[${b.args[0]}]`, tw = textWidth(style, 'guard', t); labels.push(textMark('guard', t, gx, middle(style, 'guard', y, tab), { mask: { x: gx - 4, y: y + 2, w: Math.ceil(tw) + 16, h: tab - 4 }, on: ['fragment'] })); };
-    marks.push({ t: 'box', role: 'tab', box: { x: f.box.x, y: top, w: op, h: tab } }, textMark('guard', word, f.box.x + op / 2, middle(style, 'guard', top, tab), { anchor: 'middle' })); const first = x.find(v => v > f.box.x)!, beside = first - f.box.x - op >= Math.max(...f.parts.map(q => textWidth(style, 'guard', `[${q.block.args[0]}]`))) + 20, gx = beside ? f.box.x + op + 8 : Math.max(f.box.x + op + 8, first + 10); guard(f.block, top, gx);
-    for (const q of f.parts.slice(1)) { marks.push({ t: 'line', role: 'divider', points: [{ x: f.box.x, y: q.y }, { x: f.box.x + f.box.w, y: q.y }] }); guard(q.block, q.y + 2, gx); } }
-  for (const q of noted) { marks.push({ t: 'box', role: 'note', box: q.box, name: [], sub: q.lines }); left = Math.min(left, q.box.x); right = Math.max(right, q.box.x + q.box.w); }
+  for (const f of frames) { const word = f.block.kind.toUpperCase(), op = labelSize(style, 'guard', word).w + 8, top = f.box.y, guard = (b: Item, y: number, gx: number) => { const t = `[${b.args[0]}]`, tw = textWidth(style, 'guard', t); labels.push(textMark('guard', t, gx, middle(style, 'guard', y, tab), { mask: { x: gx - 4, y: y + 2, w: Math.ceil(tw) + 16, h: tab - 4 }, on: ['fragment'], change: b.change })); };
+    marks.push({ t: 'box', role: 'tab', box: { x: f.box.x, y: top, w: op, h: tab }, change: f.block.change }, textMark('guard', word, f.box.x + op / 2, middle(style, 'guard', top, tab), { anchor: 'middle', change: f.block.change === 'removed' ? 'removed' : undefined })); const first = x.find(v => v > f.box.x)!, beside = first - f.box.x - op >= Math.max(...f.parts.map(q => textWidth(style, 'guard', `[${q.block.args[0]}]`))) + 20, gx = beside ? f.box.x + op + 8 : Math.max(f.box.x + op + 8, first + 10); guard(f.block, top, gx);
+    for (const q of f.parts.slice(1)) { marks.push({ t: 'line', role: 'divider', points: [{ x: f.box.x, y: q.y }, { x: f.box.x + f.box.w, y: q.y }], change: q.block.change }); guard(q.block, q.y + 2, gx); } }
+  for (const q of noted) { marks.push({ t: 'box', role: 'note', box: q.box, name: [], sub: q.lines, change: q.item.change }); left = Math.min(left, q.box.x); right = Math.max(right, q.box.x + q.box.w); }
 
   const on = (b: Box): BoxRole[] => frames.some(f => within(b, f.box)) ? ['fragment'] : [];
   const role = (l: Link): LineRole => l.flags.has('return') ? 'return' : l.flags.has('async') ? 'async' : 'flow';
   for (const l of links) { const a = at.get(l.from)!, b = at.get(l.to)!, y = ys.get(l)!, s = size(l);
-    if (a === b) { const x1 = edge(a, y, 1), x2 = edge(a, y + 24, 1), xr = Math.max(x1, x2) + LOOP - 4; marks.push({ t: 'line', role: role(l), arrow: true, focal: isFocal(l), points: [{ x: x1, y }, { x: xr, y }, { x: xr, y: y + 24 }, { x: x2, y: y + 24 }] });
-      const box = { x: xr + 8, y: y + 12 - s.h / 2, ...s }; if (l.args[0]) labels.push(labelMark(style, 'label', l.args[0], box, isFocal(l), on(box))); right = Math.max(right, box.x + box.w); continue; }
-    const d = Math.sign(b - a), x1 = edge(a, y, d), x2 = edge(b, y, -d); marks.push({ t: 'line', role: role(l), arrow: true, focal: isFocal(l), points: [{ x: x1, y }, { x: x2, y }] });
+    if (a === b) { const x1 = edge(a, y, 1), x2 = edge(a, y + 24, 1), xr = Math.max(x1, x2) + LOOP - 4; marks.push({ t: 'line', role: role(l), arrow: true, focal: isFocal(l), change: l.change, points: [{ x: x1, y }, { x: xr, y }, { x: xr, y: y + 24 }, { x: x2, y: y + 24 }] });
+      const box = { x: xr + 8, y: y + 12 - s.h / 2, ...s }; if (l.args[0]) labels.push(tint(l, labelMark(style, 'label', l.args[0], box, isFocal(l), on(box)))); right = Math.max(right, box.x + box.w); continue; }
+    const d = Math.sign(b - a), x1 = edge(a, y, d), x2 = edge(b, y, -d); marks.push({ t: 'line', role: role(l), arrow: true, focal: isFocal(l), change: l.change, points: [{ x: x1, y }, { x: x2, y }] });
     // If the middle is on a different lifeline, the mask hides a part of that lifeline only.
     // The label goes between two lifelines, so that no lifeline is behind it. A call and its answer use the same space.
     const middles = Array.from({ length: Math.abs(b - a) }, (_, i) => Math.min(a, b) + i).filter(i => x[i + 1] - x[i] >= s.w + 24).map(i => (x[i] + x[i + 1]) / 2), mid = (x1 + x2 - d * 4) / 2, cx = middles.length > 1 ? middles.reduce((p, q) => Math.abs(q - mid) < Math.abs(p - mid) - 12 ? q : p) : mid;
-    const box = { x: Math.round(cx - s.w / 2), y: y - 7 - s.h, ...s }; if (l.args[0]) labels.push(labelMark(style, 'label', l.args[0], box, isFocal(l), on(box))); }
+    const box = { x: Math.round(cx - s.w / 2), y: y - 7 - s.h, ...s }; if (l.args[0]) labels.push(tint(l, labelMark(style, 'label', l.args[0], box, isFocal(l), on(box)))); }
   marks.push(...labels);
-  who.forEach((q, i) => marks.push({ t: 'box', role: q.kind as BoxRole, box: { x: x[i] - w / 2, y: 0, w, h }, name: sizes[i].name, sub: sizes[i].sub, tag: kindTag(style, q.kind), icon: q.props.icon, focal: isFocal(q) }));
+  who.forEach((q, i) => marks.push({ t: 'box', role: q.kind as BoxRole, box: { x: x[i] - w / 2, y: 0, w, h }, name: sizes[i].name, sub: sizes[i].sub, tag: kindTag(style, q.kind), icon: q.props.icon, focal: isFocal(q), change: q.change }));
 
   const legend: LegendEntry[] = [], used = (k: string) => links.some(l => !isFocal(l) && role(l) === k), kinds = ACTORS.filter(k => who.some(q => q.kind === k && !isFocal(q)));
   if (who.some(isFocal)) legend.push({ box: 'service', focal: true, text: word(style, 'Most important') });
