@@ -148,14 +148,16 @@ export function compareModels(old: Model, now: Model): Comparison {
     for (const l of model.links) if (l.change === 'removed' && l.from !== l.to && ahead(l)) if (reaches(find(l.to), find(l.from))) l.props.pair = true; else used.push(l); }
 
   // All items of a removed block can be in a different block now. An empty block has no size, so the drawing does not have it.
-  for (let again = true; again;) { again = false; for (const x of model.items) if (x.change === 'removed' && T.full?.includes(x.kind) && !x.children.length && !timed) { again = true; model.items.splice(model.items.indexOf(x), 1); x.parent?.children.splice(x.parent.children.indexOf(x), 1); const d = found.find(d => d.change === 'removed' && d.kind === x.kind && d.name === full(x).replace(/"/g, '')); if (d) d.drawn = false; break; } }
+  for (let again = true; again;) { again = false; for (const x of model.items) if (x.change === 'removed' && T.full?.includes(x.kind) && !x.children.length && !timed) { again = true; model.items.splice(model.items.indexOf(x), 1); x.parent?.children.splice(x.parent.children.indexOf(x), 1); const d = found.find(d => d.change === 'removed' && d.kind === x.kind && d.name === full(x).replace(/"/g, '')); if (d) d.drawn = false;
+    // A removed arrow at this block has no end in the drawing.
+    for (const l of model.links.filter(l => l.change === 'removed' && (l.from === x.id || l.to === x.id))) { model.links.splice(model.links.indexOf(l), 1); const e = found.find(e => e.change === 'removed' && e.kind === 'arrow' && e.drawn && e.name === arrow(l).replace(/"/g, '')); if (e) e.drawn = false; } break; } }
 
   // ---- the rest of the text
   const head = (kind: string, a: string | undefined, b: string | undefined) => { if ((a ?? '') !== (b ?? '')) tell('changed', kind, '', [turn(a || undefined, b || undefined)], {}, false); };
   head('title', old.title, now.title); head('about', old.about, now.about); head('source', old.source, now.source);
   for (const kind of ['main', 'rank'] as const) { const show = (m: Model, map: (id: string) => string) => m.hints.filter(h => h.kind === kind).map(h => h.ids.map(x => named(map(x))).join(kind === 'main' ? ' -> ' : ' ')).join('; '), a = show(old, idOf), b = show(now, x => x); if (a !== b) tell('changed', kind, '', [`was ${a || 'nothing'}, now ${b || 'nothing'}`], {}, false); }
   // The order of the lines has a meaning in most types, but not for the boxes of a graph.
-  const ordered = (x: Item) => timed || T.family !== 'Boxes and arrows' || ['lane', 'stage', 'phase', 'station'].includes(x.kind), told = new Set<string>();
+  const ordered = (x: Item) => timed || T.family !== 'Boxes and arrows' || ['arc-diagram', 'loop', 'medallion', 'railroad'].includes(now.type) || ['lane', 'stage', 'phase', 'station'].includes(x.kind), told = new Set<string>();
   for (const parent of [null, ...B.filter(b => b.children.length)]) { const list = B.filter(b => b.parent === parent && ordered(b) && pair.size && back.has(b) && inside(back.get(b)!, b)).map(b => A.indexOf(back.get(b)!)); if (!list.some((v, i) => i && v < list[i - 1])) continue; const name = parent ? `in ${nameOf(parent)}` : ''; if (!told.has(name)) { told.add(name); tell('changed', 'order', name, ['the lines have a different order'], {}, false); } }
   return { differences: found, model };
 }

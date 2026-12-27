@@ -31,6 +31,13 @@ test('a new id with the same name is the same item, and a new name with the same
 });
 test('a change that a drawing does not show is only in the list', () => { const r = good(A, A.replace('"Shop"', '"Web shop"').replace('"Web"', '"Web" focal')); assert.equal(r.differences.length, 2); assert.ok(r.differences.every(d => !d.drawn)); assert.equal(signs(r, 'changed'), 0); });
 test('a removed arrow that closes a loop with the new arrows does not stop the drawing', () => { const r = good(A, A.replace('api -> mail', 'mail -> api')); assert.equal(signs(r, 'removed'), 2); assert.equal(signs(r, 'added'), 2); });
+test('an arrow of a removed group, if its boxes are now in a different group', () => {
+  const g = 'graph "G"\nabout "x"\n', r = good(g + 'group g "One"\n  box a "A"\ngroup h "Two"\n  box c "C"\nbox b "B"\ng -> b\nc -> b\n', g + 'group h "Two"\n  box c "C"\n  box a "A"\nbox b "B"\na -> b\nc -> b\n');
+  assert.deepEqual(r.differences.filter(d => d.change === 'removed').map(d => [d.text, d.drawn]), [['removed group "One"', false], ['removed arrow "One" -> "B"', false]]); assert.equal(signs(r, 'added'), 2);
+});
+test('the order of the lines is a change if it has a meaning', () => {
+  const p = 'arc-diagram "P"\nabout "x"\n', a = 'package a "A"\n', b = 'package b "B"\n', c = 'package c "C"\na -> c\nb -> c\n'; assert.deepEqual(texts(p + a + b + c, p + b + a + c), ['changed order: the lines have a different order']);
+});
 test('two types, and errors on each side', () => {
   const s = 'sequence "S"\nabout "x"\nservice a "A"\nservice b "B"\na -> b "GO"\n', two = compare(A, s), bad = compare(A.replace('service web', 'servic web'), A), worse = compare(A, A + 'x -> y\n');
   assert.ok(!two.ok && two.types?.join() === 'architecture,sequence'); assert.ok(!bad.ok && bad.old[0].line === 3 && !bad.now.length); assert.ok(!worse.ok && !worse.old.length && worse.now[0].line === 8);
