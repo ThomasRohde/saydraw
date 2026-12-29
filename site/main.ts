@@ -1,10 +1,11 @@
 import { start } from './ask.ts';
 import { requestOf } from './first.ts';
+import { listOf } from './list.ts';
 import { FIRST_EXAMPLE, TILES } from './looks.ts';
 import { onStyle, styleNow } from './pick.ts';
 import { broken, SUBJECTS } from './subjects.ts';
 
-declare const SITE_EXAMPLES: Record<string, string>, SITE_KEYS: Record<string, string>, SITE_RULES: string;
+declare const SITE_EXAMPLES: Record<string, string>, SITE_KEYS: Record<string, string>, SITE_RULES: string, SITE_PAIR: { old: string; now: string };
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const source = get<HTMLTextAreaElement>('source'), example = get<HTMLSelectElement>('example'), stage = get('stage'), status = get('status'), breaker = get<HTMLButtonElement>('break'), convert = get<HTMLButtonElement>('convert');
@@ -47,6 +48,18 @@ async function showTiles() {
   }
 }
 
+// Two versions of one text, in one drawing.
+const newText = get<HTMLTextAreaElement>('new-text'), differences = get('differences'), changed = get('changed'); let newest = 0;
+async function showChanges() {
+  const mine = ++newest, { changed: r, fault } = await ask({ kind: 'changes', old: SITE_PAIR.old, text: newText.value, style: styleNow(), slug: 'changed' }); if (mine !== newest) return;
+  if (fault) console.error(fault); if (r?.svg) changed.innerHTML = r.svg;
+  const bad = !r || !!r.error; changed.classList.toggle('old', bad); differences.classList.toggle('error', bad); if (bad) differences.textContent = r?.error ?? FAULT; else differences.innerHTML = listOf(r.differences);
+}
+let pause: ReturnType<typeof setTimeout> | undefined;
+newText.addEventListener('input', () => { clearTimeout(pause); pause = setTimeout(showChanges, 120); });
+get('again').addEventListener('click', () => { newText.value = SITE_PAIR.now; showChanges(); });
+if (newText.value !== SITE_PAIR.now) newText.value = SITE_PAIR.now; // a browser can keep the text of an earlier visit
+
 function open(name: string) {
   example.value = name; source.value = SITE_EXAMPLES[name]; source.scrollTop = 0; before = undefined; show();
 }
@@ -60,7 +73,7 @@ let wait: ReturnType<typeof setTimeout> | undefined;
 source.addEventListener('input', () => { get('request-done').textContent = ''; get('request-text').hidden = true; before = undefined; clearTimeout(wait); wait = setTimeout(show, 120); });
 example.addEventListener('change', () => open(example.value));
 
-onStyle(label => { get('style-name').textContent = label === 'your own' ? 'in your own style' : `in the ${label} style`; show(); showTiles(); });
+onStyle(label => { get('style-name').textContent = label === 'your own' ? 'in your own style' : `in the ${label} style`; show(); showChanges(); showTiles(); });
 
 for (const b of savers) b.addEventListener('click', async () => {
   const { file: f } = await ask({ kind: b.dataset.save as 'svg' | 'pptx', text: source.value, style: styleNow() }); if (!f) return show();
