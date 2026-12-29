@@ -5,13 +5,10 @@ input web "Web shop"
 service orders "Order service" focal
 web -> orders "HTTPS"
 
-store db "Orders" "postgres 17"
+store db "Orders" "postgres"
 orders -> db "WRITE"
 
 service queue "Order events" "kafka"
 service ship "Warehouse"
 orders -> queue "PUBLISH"
 queue -> ship "ORDER PAID"
-
-service mail "Mail sender"
-queue -> mail "ORDER PAID"
