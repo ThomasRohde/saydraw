@@ -118,6 +118,17 @@ textarea:focus-visible{outline-offset:-3px}
 .mistake button:hover{border-color:var(--accent)}
 .mistake p span{display:block;font-size:14px;color:var(--muted)}
 .mistake p .mono{margin-top:4px;font-size:13px;line-height:1.55;color:var(--error,var(--accent));overflow-wrap:anywhere}
+.changes{padding-block:88px 24px}
+.changes textarea{min-height:270px}
+.changes .scroll{min-height:340px;padding-top:18px}
+.changes .scroll .drawing{height:340px}
+.changes .list{margin:0;padding:4px 18px 10px;border-top:1px solid var(--line)}
+.changes .list pre{font-size:13px;line-height:1.6;overflow:auto;padding-bottom:8px;color:var(--muted)}
+.changes ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.changes li{display:flex;gap:10px}
+.changes li span{flex:none;width:1ch;font-weight:700}
+.uses{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:24px 56px;margin-top:32px}
+.uses h3{margin:0 0 6px;font-size:20px;line-height:1.3}
 .list{margin-top:40px;font-size:15px}
 .list summary{cursor:pointer;font-weight:600;padding:10px 0}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px 48px;margin-bottom:36px}
