@@ -1,0 +1,11 @@
+# Shows in each pull request what changed in the diagrams. The pictures are in the branch saydraw-diff.
+name: Changed diagrams
+on: [pull_request]
+permissions: { contents: write, pull-requests: write }
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      # No checkout: the action reads the two versions of each file through the API of GitHub.
+      - uses: ThomasRohde/saydraw@main
+        with: { mode: diff }
