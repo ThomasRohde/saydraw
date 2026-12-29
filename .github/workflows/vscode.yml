@@ -1,0 +1,42 @@
+# Publishes the VS Code extension on the Marketplace. It starts only by hand: Actions, VS Code extension, Run workflow. A merge or a release does not start it.
+# The Marketplace trusts this file by its name (trusted publishing), so there is no token. Do not rename the file, and do not add an environment.
+name: VS Code extension
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'The version in editors/vscode/package.json, such as 0.2.0. It becomes public.', required: true, type: string }
+permissions: { contents: read }
+concurrency: vscode
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The version agrees with the extension, and this is main
+        env: { VERSION: '${{ inputs.version }}' }
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "Start this workflow from main, not from $GITHUB_REF."; exit 1; }
+          version=$(node -p "require('./editors/vscode/package.json').version")
+          test "$version" = "$VERSION" || { echo "The version in editors/vscode/package.json is $version, not $VERSION."; exit 1; }
+          grep -qxF "## $version" editors/vscode/CHANGELOG.md || { echo "editors/vscode/CHANGELOG.md has no part for $version."; exit 1; }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --test test/vscode.test.ts
+      - run: npm run vscode
+      - run: npx --yes @vscode/vsce@4.1.1 package --no-dependencies --out saydraw-diagrams.vsix
+        working-directory: editors/vscode
+      - uses: actions/upload-artifact@v7
+        with: { name: extension, path: editors/vscode/saydraw-diagrams.vsix, if-no-files-found: error }
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    # Only this job can get the credential of the Marketplace, and it does not run the code of the repository.
+    permissions: { id-token: write }
+    steps:
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v8
+        with: { name: extension }
+      - run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath saydraw-diagrams.vsix
