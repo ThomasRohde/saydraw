@@ -19,12 +19,12 @@ Write what a diagram means, and see the drawing next to the text.
    pay -> db "WRITE"
    ```
 
-3. Select the preview button at the top right, or run **Saydraw: Show the drawing**.
+The drawing opens next to the text, and changes while you type. If you open a different `.dd` file, the drawing follows. If you close the drawing, select the preview button at the top right, or run **Saydraw: Show the drawing**. To open it only with the button, turn off the setting `saydraw.openDrawing`.
 
 The extension also does this:
 
 - It shows errors in the text while you type. Each error has a correction.
-- It draws the ` ```Saydraw ` blocks in the usual Markdown preview of VS Code.
+- It draws the ` ```saydraw ` blocks in the usual Markdown preview of VS Code.
 - **Saydraw: Select a style** changes the look. You can also give the path of your own style file in the setting `saydraw.style`.
 - **Saydraw: Save the drawing** writes SVG, HTML, or a PowerPoint slide with shapes that you can edit.
 
