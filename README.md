@@ -11,7 +11,7 @@ For people and for AI agents.
 [![Tests](https://img.shields.io/github/actions/workflow/status/ThomasRohde/saydraw/test.yml?branch=main&label=tests)](https://github.com/ThomasRohde/saydraw/actions/workflows/test.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
-**[Try it in your browser](https://thomasrohde.github.io/saydraw/)** · [Gallery](https://thomasrohde.github.io/saydraw/gallery/) · [Language](docs/REFERENCE.md) · [Styles](docs/STYLES.md)
+**[Try it in your browser](https://thomasrohde.github.io/saydraw/)** · [Gallery](https://thomasrohde.github.io/saydraw/gallery/) · [Language](docs/REFERENCE.md) · [Styles](docs/STYLES.md) · [VS Code](https://marketplace.visualstudio.com/items?itemName=ThomasRohde.saydraw-diagrams)
 
 <img src="docs/hero/demo.gif" width="900" alt="A person types a text of 14 lines. An architecture diagram grows below it, and then changes its look five times, while the text stays the same.">
 
@@ -38,6 +38,8 @@ saydraw payments.dd
 The second line writes an example file, so that you have something to change. The third line writes `payments.svg`.
 
 Without an installation, write `npx saydraw` in place of `saydraw`.
+
+**In VS Code**, install the extension [Saydraw: diagrams from text](https://marketplace.visualstudio.com/items?itemName=ThomasRohde.saydraw-diagrams). Open a `.dd` file, and the drawing opens next to the text. You need no other program.
 
 Before version 1.3, this project had the name ddc, and its package was `diagram-design-compiler`. The command `ddc`, blocks with the word `ddc` and `.dd` files still work.
 
