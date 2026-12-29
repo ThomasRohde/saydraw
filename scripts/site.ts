@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
-import { draw } from '../site/draw.ts';
+import { changes, draw } from '../site/draw.ts';
+import { listOf } from '../site/list.ts';
 import { FIRST_EXAMPLE, FIRST_STYLE, LOOKS, looksCss, TASTES, TILES } from '../site/looks.ts';
 import { examplesOf, NOTATION, page as helpPage, RULES } from '../src/help.ts';
 import { check, DRAWN, fromMermaid, makeStyle, TASTE } from '../src/index.ts';
@@ -17,6 +18,9 @@ const root = path.join(import.meta.dirname, '..'), from = (f: string) => path.jo
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const EXAMPLES: Record<string, string> = { start: START, ...FILES };
 const svg = (name: string, slug: string, style = FIRST_STYLE) => { const r = draw(EXAMPLES[name], style, slug); if (r.error) throw new Error(`${name}:${r.error.line}: ${r.error.msg}`); return r.svg; };
+
+// The two texts of the README.
+const PAIR = { old: fs.readFileSync(path.join(root, 'docs/diff/payments-old.dd'), 'utf8'), now: fs.readFileSync(path.join(root, 'docs/diff/payments.dd'), 'utf8') }, pair = changes(PAIR.old, PAIR.now, FIRST_STYLE, 'changed'); if (!pair.svg) throw new Error(`docs/diff: ${pair.error}`);
 
 const questions: Record<string, string> = { 'Boxes and arrows': 'How it connects', 'Time and order': 'What happens when', 'Blocks and boards': 'Who does what', 'Hierarchy and sets': 'What is part of what', Charts: 'How much', 'Positions and shapes': 'Where it is' };
 const groups = [...new Set(Object.values(TYPES).map(t => t.family))].map(name => ({ name, question: questions[name], items: Object.keys(TYPES).filter(t => TYPES[t].family === name).flatMap(t => examplesOf(t)).map(n => examples.find(e => e.name === n)!) }));
@@ -71,6 +75,7 @@ page('index.html', 'index.html', {
   mermaid: MERMAID, mermaidTypes: MERMAID_TYPES.join(', '), subjects: subjects.map(({ s, error }) => `<article><button type="button" data-open="${s.example}" aria-label="Open ${s.example} in the editor"><span class="drawing">${svg(s.example, `tile-${s.example}`)}</span></button><h3>${escape(s.task)}</h3><p>${escape(s.does)}</p><div class="mistake"><button type="button" data-mistake="${s.example}">${escape(s.mistake)}</button><p><span>Saydraw then says</span><span class="mono">Line ${error.line}: ${escape(error.msg)}</span></p></div></article>`).join('\n'),
   key: keys.graph, options: `<option selected value="start">start here</option>` + groups.map(g => `<optgroup label="${g.name}">${g.items.map(e => `<option>${e.name}</option>`).join('')}</optgroup>`).join(''),
   source: escape(EXAMPLES[FIRST_EXAMPLE]), drawing: svg(FIRST_EXAMPLE, 'live'),
+  oldText: escape(PAIR.old.trim()), newText: escape(PAIR.now), changed: pair.svg, differences: listOf(pair.differences),
   tiles: TILES.map(n => `<button type="button" data-open="${n}"><span class="drawing" aria-hidden="true">${svg(n, `tile-${n}`)}</span>${n}</button>`).join('\n'),
 });
 // The drawings of the gallery are the files of docs/gallery. A test compares them with the program.
@@ -83,5 +88,5 @@ fs.writeFileSync(to('style.css'), `${looksCss()}\n${fs.readFileSync(from('style.
 for (const f of ['icon.svg', 'preview.png']) fs.copyFileSync(from(f), to(f));
 await build({
   entryPoints: [from('main.ts'), from('worker.ts'), from('gallery.ts'), from('real.ts')], outdir: to(''), bundle: true, minify: true, format: 'esm', target: 'es2022', logLevel: 'warning',
-  define: { SITE_EXAMPLES: JSON.stringify(EXAMPLES), SITE_KEYS: JSON.stringify(keys), SITE_RULES: JSON.stringify(RULES_FOR_AI) },
+  define: { SITE_EXAMPLES: JSON.stringify(EXAMPLES), SITE_KEYS: JSON.stringify(keys), SITE_RULES: JSON.stringify(RULES_FOR_AI), SITE_PAIR: JSON.stringify(PAIR) },
 });

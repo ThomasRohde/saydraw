@@ -1,6 +1,7 @@
 // The first step on the site: the small example, the key, arrows alone, and ordinary sentences.
-import { draw } from '../site/draw.ts';
+import { changes, draw } from '../site/draw.ts';
 import { fromArrows, isProse, keyOf, noFence, requestOf, START } from '../site/first.ts';
+import { listOf } from '../site/list.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { check } from '../src/index.ts';
@@ -32,4 +33,10 @@ test('the request has the sentences and the rules, and an answer in a code block
   const r = requestOf(STORY, 'THE RULES'); assert.ok(r.includes(STORY) && r.includes('THE RULES'));
   assert.equal(draw('```saydraw\n' + START + '```\n', 'signal', 'x').error, undefined);
   assert.equal(noFence('```\ngraph "A"\n```').split('\n').indexOf('graph "A"'), 1);
+});
+
+test('the page compares two texts, and a text cannot write HTML in the list', () => {
+  const now = START.replace('box driver "Driver"', 'box driver "<img src=x>"'), r = changes(START, now, 'signal', 'x'); assert.match(r.svg!, /data-change="changed"/); assert.doesNotMatch(r.svg!, /^<svg [^>]* width=/);
+  assert.match(listOf(r.differences), /^<ul><li>.*&lt;img src=x>/); assert.doesNotMatch(listOf(r.differences), /<img/); assert.match(listOf(changes(START, START, 'signal', 'x').differences), /same meaning/);
+  assert.match(changes(START, START.replace('box shop', 'bix shop'), 'signal', 'x').error!, /^Line 5: /); assert.match(changes(START, EXAMPLES.sequence, 'signal', 'x').error!, /"graph".*"sequence"/);
 });

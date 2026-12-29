@@ -76,6 +76,24 @@
 </div>
 </section>
 
+<section class="band changes" id="changes">
+<div class="wrap">
+<div class="head"><h2>See what changed</h2><p class="muted">Give Saydraw the old text and the new one, and it draws both in one picture. A plus is new, a minus is removed, and a dot is different. Change a line here, and the drawing marks it.</p></div>
+<div class="bench">
+<div class="panes">
+<div class="pane text"><label for="new-text">The new text. You can change it.</label><textarea id="new-text" spellcheck="false" autocomplete="off" autocapitalize="off">
+{{newText}}</textarea><details class="list"><summary>The old text</summary><pre tabindex="0">{{oldText}}</pre></details></div>
+<div class="pane picture"><div class="scroll" tabindex="0" role="group" aria-label="The drawing of the changes"><div class="drawing" id="changed">{{changed}}</div></div></div>
+</div>
+<div class="bar status"><output id="differences" for="new-text">{{differences}}</output><button id="again" type="button" data-needs-script hidden>Start again</button></div>
+</div>
+<div class="uses">
+<div><h3>On your computer</h3><p class="mono">saydraw diff old.dd new.dd</p></div>
+<div><h3>In a pull request</h3><p class="muted">The GitHub Action writes this picture and this list in a comment, and writes them again after each commit. <a href="https://github.com/ThomasRohde/saydraw#show-what-changed">Set it up</a></p></div>
+</div>
+</div>
+</section>
+
 <section class="band points">
 <div class="wrap">
 <div><h2>The text has no colours</h2><p class="muted">It also has no sizes and no positions. The text says what each part is and how the parts connect. A separate style controls the look, and you can <a href="https://github.com/ThomasRohde/saydraw/blob/main/docs/STYLES.md">make your own</a>.</p></div>
