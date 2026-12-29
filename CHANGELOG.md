@@ -2,7 +2,7 @@
 
 ## 1.4.1
 
-This version changes only the site: the start page shows `saydraw diff`. Change a line of a text, and see the changes in the drawing and in a list.
+This version changes only the site: the start page shows `saydraw diff`. Change a line of a text, and see the changes in the drawing and in a list. It also has a link to the new extension for VS Code.
 
 ## 1.4.0
 
