@@ -1,8 +1,8 @@
 {
   "name": "saydraw-diagrams",
   "displayName": "Saydraw: diagrams from text",
-  "description": "Write what a diagram means and see the drawing next to it. 100 types of diagrams and charts, five styles, SVG and editable PowerPoint.",
-  "version": "0.1.0",
+  "description": "Write what a diagram means and see the drawing next to it. 101 types of diagrams and charts, five styles, SVG and editable PowerPoint.",
+  "version": "0.2.0",
   "publisher": "ThomasRohde",
   "type": "module",
   "license": "MIT",
@@ -35,6 +35,7 @@
     "configuration": {
       "title": "Saydraw",
       "properties": {
+        "saydraw.openDrawing": { "type": "boolean", "default": true, "description": "Open the drawing next to the text when you open a diagram." },
         "saydraw.style": { "type": "string", "default": "editorial", "markdownDescription": "The style of the drawings: `editorial`, `editorial-dark`, `blueprint`, `signal`, `nordic`, a taste such as `#005f73 round dark`, or the path of a JSON file with a style, from the first folder of the workspace." }
       }
     }
